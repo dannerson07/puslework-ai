@@ -1,0 +1,35 @@
+body {
+  margin: 0;
+  background: #f3f6f4;
+  color: #202819;
+  font-family: system-ui, sans-serif;
+}
+
+main {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
+.system-banner {
+  padding: 1rem 1.25rem;
+  border: 1px solid #7d8d39;
+  border-inline-start: 0.5rem solid #5b6e2c;
+  border-radius: 0.75rem;
+}
+
+.system-banner--maintenance {
+  border-inline-start-color: #7d8d39;
+}
+
+.system-banner--outage {
+  border-inline-start-color: #ff5a22;
+}
+
+.system-banner p {
+  margin-block: 0.4rem;
+}
+
+.system-banner time {
+  font-variant-numeric: tabular-nums;
+}
