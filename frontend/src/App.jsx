@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import LandingPage from '@/pages/LandingPage';
 import AuthPage from '@/pages/AuthPage';
+import DashboardPage from '@/pages/DashboardPage';
 import NewTaskPage from '@/pages/NewTaskPage';
 
 const navLinkClass = buttonVariants({
@@ -11,6 +12,10 @@ const navLinkClass = buttonVariants({
 });
 
 const demoSessionKey = 'pulseworks-demo-session';
+
+function RequireSignIn({ signedIn }) {
+  return signedIn ? <Outlet /> : <Navigate to="/login" replace />;
+}
 
 export default function App() {
   const [signedIn, setSignedIn] = useState(
@@ -51,9 +56,14 @@ export default function App() {
                 Home
               </NavLink>
               {signedIn && (
-                <NavLink to="/tasks/new" className={navLinkClass}>
-                  New Task
-                </NavLink>
+                <>
+                  <NavLink to="/dashboard" end className={navLinkClass}>
+                    Dashboard
+                  </NavLink>
+                  <NavLink to="/tasks/new" className={navLinkClass}>
+                    New Task
+                  </NavLink>
+                </>
               )}
             </div>
 
@@ -82,10 +92,6 @@ export default function App() {
       </header>
 
       <Routes>
-        <Route
-          path="/tasks/new"
-          element={signedIn ? <NewTaskPage /> : <Navigate to="/login" replace />}
-        />
         <Route path="/" element={<LandingPage signedIn={signedIn} />} />
         <Route
           path="/login"
@@ -97,6 +103,24 @@ export default function App() {
           path="/register"
           element={signedIn ? <Navigate to="/" replace /> : (
             <AuthPage key="register" mode="register" onDemoSignIn={startDemoSession} />
+          )}
+        />
+        <Route element={<RequireSignIn signedIn={signedIn} />}>
+          <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="tasks/new" element={<NewTaskPage />} />
+        </Route>
+        <Route
+          path="*"
+          element={(
+            <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
+              <h1 className="text-3xl font-semibold tracking-tight">Page not found</h1>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                Check the address or return to Home.
+              </p>
+              <Link to="/" className={buttonVariants({ className: 'mt-5' })}>
+                Back to Home
+              </Link>
+            </main>
           )}
         />
       </Routes>
