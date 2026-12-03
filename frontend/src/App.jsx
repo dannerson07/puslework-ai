@@ -5,6 +5,8 @@ import LandingPage from '@/pages/LandingPage';
 import AuthPage from '@/pages/AuthPage';
 import DashboardPage from '@/pages/DashboardPage';
 import NewTaskPage from '@/pages/NewTaskPage';
+import TasksPage from '@/pages/TasksPage';
+import TaskRecordPage from '@/pages/TaskRecordPage';
 
 const navLinkClass = buttonVariants({
   variant: 'ghost',
@@ -60,6 +62,9 @@ export default function App() {
                   <NavLink to="/dashboard" end className={navLinkClass}>
                     Dashboard
                   </NavLink>
+                  <NavLink to="/tasks" end className={navLinkClass}>
+                    My Tasks
+                  </NavLink>
                   <NavLink to="/tasks/new" className={navLinkClass}>
                     New Task
                   </NavLink>
@@ -107,7 +112,10 @@ export default function App() {
         />
         <Route element={<RequireSignIn signedIn={signedIn} />}>
           <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="tasks" element={<TasksPage />} />
           <Route path="tasks/new" element={<NewTaskPage />} />
+          <Route path="tasks/:taskId" element={<TaskRecordPage key="details" />} />
+          <Route path="tasks/:taskId/edit" element={<TaskRecordPage key="edit" mode="edit" />} />
         </Route>
         <Route
           path="*"
