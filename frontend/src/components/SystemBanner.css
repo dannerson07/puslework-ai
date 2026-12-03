@@ -1,17 +1,19 @@
 
 .system-banner {
   padding: 1rem 1.25rem;
-  border: 1px solid #7d8d39;
-  border-inline-start: 0.5rem solid #5b6e2c;
+  border: 1px solid var(--border);
+  border-inline-start: 0.25rem solid var(--brand-accent);
   border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--card-foreground);
 }
 
 .system-banner--maintenance {
-  border-inline-start-color: #7d8d39;
+  border-inline-start-color: var(--secondary);
 }
 
 .system-banner--outage {
-  border-inline-start-color: #ff5a22;
+  border-inline-start-color: var(--destructive);
 }
 
 .system-banner p {

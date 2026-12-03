@@ -26,9 +26,12 @@ function AuthField({ name, label, type = 'text', autoComplete }) {
   );
 }
 
-export default function AuthPage({ mode }) {
+export default function AuthPage({ mode, onDemoSignIn }) {
   const isRegister = mode === 'register';
-  const title = isRegister ? 'Create your account' : 'Log in';
+  const title = isRegister ? 'Join your team’s workspace' : 'Welcome back';
+  const description = isRegister
+    ? 'Enter sample details to register for this demo workspace.'
+    : 'Use sample details to log in to this demo workspace.';
   const [message, setMessage] = useState(null);
 
   function handleSubmit(event) {
@@ -36,34 +39,49 @@ export default function AuthPage({ mode }) {
     const fields = new FormData(event.currentTarget);
 
     if (isRegister && fields.get('password') !== fields.get('confirmPassword')) {
-      setMessage({ text: 'Your passwords must match.', isError: true });
+      setMessage('Your passwords must match.');
       return;
     }
 
-    setMessage({
-      text: isRegister
-        ? 'Registration details validated. Account creation will be available when registration is connected.'
-        : 'Login details validated. Sign-in will be available when login is connected.',
-      isError: false,
-    });
+    onDemoSignIn();
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 py-10 sm:py-16">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          </CardTitle>
-          <CardDescription>
+    <main className="mx-auto grid w-full max-w-lg gap-4 px-4 py-8 sm:px-6 sm:py-12 md:max-w-6xl md:grid-cols-2 md:gap-0">
+      <section className="order-last relative isolate flex min-h-64 items-center overflow-hidden rounded-2xl bg-primary px-7 py-12 text-primary-foreground sm:px-10 md:order-first md:rounded-e-none lg:px-14">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <div className="absolute -top-12 right-10 h-24 w-10 rotate-35 rounded-full bg-secondary/60 md:h-36" />
+          <div className="absolute -top-8 right-24 h-20 w-4 rotate-35 rounded-full border border-secondary/65 md:h-28" />
+          <div className="absolute start-7 top-6 h-14 w-24 bg-[radial-gradient(circle,var(--secondary)_1px,transparent_1.5px)] bg-size-[10px_10px] opacity-45 md:start-11 md:top-10" />
+          <div className="absolute -bottom-28 -end-20 size-64 rounded-full border border-secondary/60 md:-bottom-36 md:-end-16 md:size-88" />
+          <div className="absolute -bottom-24 -end-16 size-56 rounded-full border border-secondary/45 md:-bottom-32 md:-end-12 md:size-80" />
+          <div className="absolute -bottom-24 -end-16 size-52 rounded-full bg-[radial-gradient(circle_at_32%_24%,var(--secondary),var(--brand-accent)_42%,var(--ring)_80%)] md:-bottom-32 md:-end-10 md:size-72" />
+          <div className="absolute bottom-8 end-32 size-5 rounded-full bg-secondary md:bottom-20 md:end-57" />
+          <span className="absolute bottom-8 start-9 text-2xl text-secondary/65 md:bottom-12 md:start-14">✦</span>
+        </div>
+        <div className="max-w-xs bg-primary/90 py-3 sm:max-w-sm md:mb-12">
+          <h2 className="text-4xl font-semibold leading-[1.05] tracking-tight lg:text-6xl">
+            {isRegister ? 'Glad you’re here.' : 'Good to see you again.'}
+          </h2>
+          <p className="mt-4 max-w-64 text-sm leading-6 text-secondary sm:text-base">
             {isRegister
-              ? 'Enter your details to get started with PulseWorks-AI.'
-              : 'Enter your email and password to access PulseWorks-AI.'}
+              ? 'Make yourself at home in your team’s workspace.'
+              : 'Your workspace is right where you left it.'}
+          </p>
+        </div>
+      </section>
+      <Card className="justify-center gap-6 rounded-2xl border border-border py-8 ring-0 md:rounded-s-none md:py-10 lg:py-12">
+        <CardHeader className="gap-2 px-6 sm:px-8 lg:px-12">
+          <CardTitle>
+            <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
+          </CardTitle>
+          <CardDescription className="text-sm leading-6 text-muted-foreground">
+            {description}
           </CardDescription>
         </CardHeader>
 
-        <CardContent>
-          <form className="grid gap-4" onSubmit={handleSubmit}>
+        <CardContent className="px-6 sm:px-8 lg:px-12">
+          <form className="grid gap-5" onSubmit={handleSubmit}>
             {isRegister && (
               <AuthField name="fullName" label="Full name" autoComplete="name" />
             )}
@@ -91,37 +109,41 @@ export default function AuthPage({ mode }) {
             ) : (
               <a
                 href="#password-help"
-                className="justify-self-end text-sm font-medium text-primary underline"
+                className="justify-self-end text-sm font-medium text-foreground underline decoration-ring underline-offset-4"
               >
                 Forgot password?
               </a>
             )}
 
-            <Button type="submit" className="w-full">
-              {isRegister ? 'Create Account' : 'Login'}
+            <Button type="submit" className="mt-1 h-11 w-full">
+              {isRegister ? 'Register' : 'Login'}
             </Button>
 
             {message && (
               <p
-                role={message.isError ? 'alert' : 'status'}
-                className={message.isError ? 'text-sm text-destructive' : 'text-sm'}
+                role="alert"
+                className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
               >
-                {message.text}
+                {message}
               </p>
             )}
           </form>
 
           {!isRegister && (
-            <p id="password-help" tabIndex={-1} className="mt-4 hidden text-sm target:block">
+            <p
+              id="password-help"
+              tabIndex={-1}
+              className="mt-4 hidden text-sm target:block"
+            >
               Password reset will be available when account recovery is connected.
             </p>
           )}
 
-          <p className="mt-6 text-center text-sm text-muted-foreground">
+          <p className="mt-6 border-t border-border pt-5 text-center text-sm text-muted-foreground">
             {isRegister ? 'Already have an account?' : 'New to PulseWorks-AI?'}{' '}
             <Link
               to={isRegister ? '/login' : '/register'}
-              className="font-medium text-primary underline"
+              className="font-medium text-foreground underline decoration-ring underline-offset-4"
             >
               {isRegister ? 'Log in' : 'Register'}
             </Link>
