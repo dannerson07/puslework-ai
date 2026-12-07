@@ -1,44 +1,47 @@
-const storageKey = 'pulseworks-tasks';
+import api from '@/lib/api';
 
-function readTasks() {
-  const saved = localStorage.getItem(storageKey);
-  const tasks = saved === null ? [] : JSON.parse(saved);
-
-  if (!Array.isArray(tasks)) {
-    throw new Error('Saved tasks must be a list.');
-  }
-
-  return tasks;
-}
-
-export async function listTasks() {
-  return readTasks();
+function toFormTask(task) {
+  return {
+    id: task._id,
+    title: task.title,
+    description: task.description,
+    assignedEmployeeId: task.assignedEmployeeId?._id ?? task.assignedEmployeeId ?? '',
+    priority: task.priority,
+    dueDate: task.dueDate.slice(0, 10),
+    status: task.status,
+    createdAt: task.createdAt,
+    updatedAt: task.updatedAt,
+  };
 }
 
 export async function createTask(values) {
-  const tasks = readTasks();
-  const task = {
-    ...values,
-    id: crypto.randomUUID(),
-    createdAt: new Date().toISOString(),
-  };
-
-  localStorage.setItem(storageKey, JSON.stringify([task, ...tasks]));
-  return task;
+  const { data } = await api.post('/tasks', values);
+  return toFormTask(data);
 }
 
 export async function getTask(taskId) {
-  return readTasks().find((task) => task.id === taskId) ?? null;
+  try {
+    const { data } = await api.get(`/tasks/${taskId}`);
+    return toFormTask(data);
+  } catch (error) {
+    if (error.response?.status === 404) {
+      return null;
+    }
+
+    throw error;
+  }
 }
 
 export async function updateTask(taskId, values) {
-  const tasks = readTasks();
-  const index = tasks.findIndex((task) => task.id === taskId);
-  if (index === -1) throw new Error('Task not found.');
+  const { data } = await api.put(`/tasks/${taskId}`, values);
+  return toFormTask(data);
+}
 
-  const existing = tasks[index];
-  const updated = { ...existing, ...values, id: existing.id, createdAt: existing.createdAt };
-  tasks[index] = updated;
-  localStorage.setItem(storageKey, JSON.stringify(tasks));
-  return updated;
+export async function deleteTask(taskId) {
+  await api.delete(`/tasks/${taskId}`);
+}
+
+export async function listTasks(signal) {
+  const { data } = await api.get('/tasks', { signal });
+  return data.map(toFormTask);
 }

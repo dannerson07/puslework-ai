@@ -13,14 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import useUsers from '@/hooks/useUsers';
 
-export const employees = [
-    { id: 'emp-001', name: 'Asha Patel' },
-    { id: 'emp-002', name: 'Daniel Lee' },
-    { id: 'emp-003', name: 'Maya Chen' },
-];
-
-const taskSchema = z.object({
+const createTaskSchema = (users) => z.object({
     title: z
         .string()
         .trim()
@@ -33,7 +28,7 @@ const taskSchema = z.object({
         .string()
         .min(1, 'Select an employee.')
         .refine(
-            (id) => employees.some((employee) => employee.id === id),
+            (id) => users.some((user) => user._id === id),
             'Choose an employee from the list.',
         ),
 
@@ -65,22 +60,45 @@ function TaskField({ name, label, error, children }) {
     );
 }
 
-export default function TaskForm({ title, submitLabel, initialValues, onSave, cancelTo }) {
+export default function TaskForm(props) {
+    const { users, status } = useUsers();
+
+    if (status !== 'ready' || users.length === 0) {
+        const message = status === 'loading'
+            ? 'Loading employees…'
+            : status === 'error'
+                ? 'Couldn’t load employees. Check the backend connection and refresh.'
+                : 'No employees are available. Create a user, then refresh this page.';
+
+        return (
+            <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+                <p role={status === 'error' ? 'alert' : 'status'}>{message}</p>
+            </main>
+        );
+    }
+
+    return <TaskFormFields {...props} users={users} />;
+}
+
+function TaskFormFields({ title, submitLabel, initialValues, onSave, cancelTo, users }) {
+    const savedAssignee = initialValues?.assignedEmployeeId;
+    const savedId = savedAssignee?._id ?? savedAssignee;
+    const selectedId = users.some((user) => user._id === savedId) ? savedId : '';
     const {
         register,
         handleSubmit,
         setError,
         formState: { errors, isSubmitting },
     } = useForm({
-        resolver: zodResolver(taskSchema),
+        resolver: zodResolver(createTaskSchema(users)),
         defaultValues: {
             title: '',
             description: '',
-            assignedEmployeeId: '',
             priority: 'medium',
             dueDate: '',
             status: 'pending',
             ...initialValues,
+            assignedEmployeeId: selectedId,
         },
     });
 
@@ -183,9 +201,9 @@ export default function TaskForm({ title, submitLabel, initialValues, onSave, ca
                                     <option value="" disabled>
                                         Select an employee
                                     </option>
-                                    {employees.map((employee) => (
-                                        <option key={employee.id} value={employee.id}>
-                                            {employee.name}
+                                    {users.map((user) => (
+                                        <option key={user._id} value={user._id}>
+                                            {user.fullName}
                                         </option>
                                     ))}
                                 </select>

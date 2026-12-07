@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import TaskForm, { employees } from '@/components/TaskForm';
+import TaskForm from '@/components/TaskForm';
+import useUsers from '@/hooks/useUsers';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { getTask, updateTask } from '@/services/taskService';
+import { deleteTask, getTask, updateTask } from '@/services/taskService';
 
 const statusLabels = {
   pending: 'Pending',
@@ -11,11 +12,19 @@ const statusLabels = {
   completed: 'Completed',
 };
 
+function AssigneeName({ id }) {
+  const { users, status } = useUsers();
+  if (status === 'loading') return 'Loading employee…';
+  if (status === 'error') return 'Couldn’t load employee name.';
+  return users.find((user) => user._id === id)?.fullName ?? 'Employee unavailable';
+}
+
 export default function TaskRecordPage({ mode = 'details' }) {
   const { taskId } = useParams();
   const navigate = useNavigate();
   const [result, setResult] = useState(null);
-
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   useEffect(() => {
     let active = true;
 
@@ -54,6 +63,26 @@ export default function TaskRecordPage({ mode = 'details' }) {
   }
 
   const { task } = result;
+  async function handleDelete() {
+    if (isDeleting) return;
+
+    const confirmed = window.confirm(
+      `Delete "${task.title}"? This will permanently remove the task.`
+    );
+
+    if (!confirmed) return;
+
+    setIsDeleting(true);
+    setDeleteError('');
+
+    try {
+      await deleteTask(task.id);
+      navigate('/tasks', { replace: true });
+    } catch {
+      setDeleteError('Couldn’t delete the task. Please try again.');
+      setIsDeleting(false);
+    }
+  }
   const detailsPath = `/tasks/${task.id}`;
 
   if (mode === 'edit') {
@@ -72,7 +101,6 @@ export default function TaskRecordPage({ mode = 'details' }) {
     );
   }
 
-  const assignee = employees.find((employee) => employee.id === task.assignedEmployeeId);
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-16">
@@ -84,7 +112,7 @@ export default function TaskRecordPage({ mode = 'details' }) {
           <dl className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
             <div>
               <dt className="text-sm text-muted-foreground">Assigned employee</dt>
-              <dd className="mt-1 font-medium">{assignee?.name ?? task.assignedEmployeeId}</dd>
+              <dd className="mt-1 font-medium"><AssigneeName id={task.assignedEmployeeId} /></dd>
             </div>
             <div>
               <dt className="text-sm text-muted-foreground">Priority</dt>
@@ -99,9 +127,20 @@ export default function TaskRecordPage({ mode = 'details' }) {
               <dd className="mt-1 font-medium">{statusLabels[task.status] ?? task.status}</dd>
             </div>
           </dl>
-          <Link to={`${detailsPath}/edit`} className={buttonVariants({ className: 'mt-6 h-11 px-5' })}>
-            Edit task
-          </Link>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link to={`${detailsPath}/edit`} className={buttonVariants({ className: 'h-11 px-5' })}>
+              Edit task
+            </Link>
+            <button
+              type="button"
+              onClick={handleDelete}
+              disabled={isDeleting}
+              className={buttonVariants({ variant: 'outline', className: 'h-11 px-5 text-destructive' })}
+            >
+              {isDeleting ? 'Deleting…' : 'Delete task'}
+            </button>
+          </div>
+          {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">{deleteError}</p>}
         </CardContent>
       </Card>
     </main>

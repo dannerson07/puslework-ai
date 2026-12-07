@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { fetchSampleTasks } from '@/lib/mockApi';
+import { listTasks } from '@/services/taskService';
+
+const statusLabels = {
+  pending: 'Pending',
+  in_progress: 'In Progress',
+  completed: 'Completed',
+};
 
 export default function DashboardPage() {
   const [requestVersion, setRequestVersion] = useState(0);
@@ -11,7 +17,7 @@ export default function DashboardPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetchSampleTasks(controller.signal)
+    listTasks(controller.signal)
       .then((tasks) => {
         if (!controller.signal.aborted) setResult({ status: 'ready', tasks });
       })
@@ -52,14 +58,14 @@ export default function DashboardPage() {
         </CardContent>
       </Card>
 
-      <section aria-labelledby="sample-tasks-heading" className="mt-8">
+      <section aria-labelledby="workspace-tasks-heading" className="mt-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 id="sample-tasks-heading" className="text-xl font-semibold tracking-tight">
-              Sample tasks
+            <h2 id="workspace-tasks-heading" className="text-xl font-semibold tracking-tight">
+              Workspace tasks
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Read-only demo data from JSONPlaceholder.
+              Open a task to view its assignment and progress.
             </p>
           </div>
           <Button
@@ -74,26 +80,37 @@ export default function DashboardPage() {
 
         <div className="mt-4">
           {result.status === 'loading' && (
-            <p role="status" className="text-sm text-muted-foreground">Loading sample tasks…</p>
+            <p role="status" className="text-sm text-muted-foreground">Loading tasks…</p>
           )}
           {result.status === 'error' && (
             <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-              Couldn’t load sample tasks. Check your connection and select Retry.
+              Couldn’t load tasks. Check your connection and select Retry.
             </p>
           )}
           {result.status === 'ready' && (result.tasks.length ? (
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
               {result.tasks.map((task) => (
                 <li key={task.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-sm">
-                  <span className="min-w-0 wrap-break-word">{task.title}</span>
-                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${task.completed ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'}`}>
-                    {task.completed ? 'Completed' : 'Pending'}
+                  <Link
+                    to={`/tasks/${task.id}`}
+                    className="min-w-0 wrap-break-word underline underline-offset-4"
+                  >
+                    {task.title}
+                  </Link>
+
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-medium ${task.status === 'completed'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-secondary text-secondary-foreground'
+                      }`}
+                  >
+                    {statusLabels[task.status]}
                   </span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p role="status" className="text-sm text-muted-foreground">No sample tasks were returned.</p>
+            <p role="status" className="text-sm text-muted-foreground">No tasks yet. Create a task to get started.</p>
           ))}
         </div>
       </section>
