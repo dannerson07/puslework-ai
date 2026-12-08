@@ -1,4 +1,4 @@
-const jwt = require("jsonwebtoken");
+const { verifyAccessToken } = require("../config/jwtConfig");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 
@@ -12,9 +12,7 @@ async function requireAuth(req, res, next) {
 
   let claims;
   try {
-    claims = jwt.verify(match[1], process.env.JWT_SECRET, {
-      algorithms: ["HS256"],
-    });
+    claims = verifyAccessToken(match[1]);
   } catch {
     return res.status(401).json({ error: "Invalid or expired token." });
   }

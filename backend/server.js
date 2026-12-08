@@ -25,17 +25,12 @@ app.get("/api/health", (req, res) => {
 app.use("/api/employees", employeeRoutes);
 app.use("/users", userRoutes);
 app.use("/tasks", taskRoutes);
+app.use("/api/auth", authRoutes);
 app.use("/auth", authRoutes);
 app.use(errorHandler);
 
 async function startServer() {
   try {
-    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-      console.error("Set a strong JWT_SECRET in backend/.env before starting.");
-      process.exitCode = 1;
-      return;
-    }
-
     await connectDB();
 
     app.listen(port, () => {
