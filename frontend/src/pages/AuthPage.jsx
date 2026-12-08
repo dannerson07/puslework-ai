@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import api from '@/lib/api';
+import { createUser } from '@/services/userService';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,16 +28,19 @@ function AuthField({ name, label, type = 'text', autoComplete }) {
   );
 }
 
-export default function AuthPage({ mode, onDemoSignIn }) {
+export default function AuthPage({ mode, onSignIn }) {
   const isRegister = mode === 'register';
   const title = isRegister ? 'Join your team’s workspace' : 'Welcome back';
   const description = isRegister
-    ? 'Enter sample details to register for this demo workspace.'
-    : 'Use sample details to log in to this demo workspace.';
+    ? 'Create your account to join the workspace.'
+    : 'Enter your email and password to open your workspace.';
   const [message, setMessage] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    if (isSubmitting) return;
+    setMessage(null);
     const fields = new FormData(event.currentTarget);
 
     if (isRegister && fields.get('password') !== fields.get('confirmPassword')) {
@@ -43,7 +48,25 @@ export default function AuthPage({ mode, onDemoSignIn }) {
       return;
     }
 
-    onDemoSignIn();
+    const email = fields.get('email').trim();
+    const password = fields.get('password');
+    let accountCreated = false;
+    setIsSubmitting(true);
+    try {
+      if (isRegister) {
+        await createUser({ fullName: fields.get('fullName').trim(), email, password });
+        accountCreated = true;
+      }
+      const { data } = await api.post('/auth/login', { email, password });
+      onSignIn(data.token);
+    } catch (error) {
+      const data = error.response?.data;
+      setMessage(accountCreated
+        ? 'Your account was created. Open Login and sign in to continue.'
+        : Object.values(data?.fields ?? {}).join(' ') || data?.error || 'Couldn’t reach the backend. Try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -115,8 +138,8 @@ export default function AuthPage({ mode, onDemoSignIn }) {
               </a>
             )}
 
-            <Button type="submit" className="mt-1 h-11 w-full">
-              {isRegister ? 'Register' : 'Login'}
+            <Button type="submit" className="mt-1 h-11 w-full" disabled={isSubmitting}>
+              {isSubmitting ? 'Please wait…' : isRegister ? 'Register' : 'Login'}
             </Button>
 
             {message && (

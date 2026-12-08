@@ -32,6 +32,16 @@ const userSchema = new mongoose.Schema(
       default: "member",
       required: true,
     },
+    profileImage: {
+      type: new mongoose.Schema(
+        {
+          secure_url: { type: String, required: true },
+          public_id: { type: String, required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
   },
   { timestamps: true }
 );

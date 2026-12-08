@@ -5,4 +5,12 @@ const api = axios.create({
   timeout: 10000,
 });
 
+export const tokenKey = 'pulseworks-access-token';
+
+api.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem(tokenKey);
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
 export default api;

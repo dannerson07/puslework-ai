@@ -1,6 +1,19 @@
+const multer = require("multer");
+
 function errorHandler(error, req, res, next) {
   if (res.headersSent) {
     return next(error);
+  }
+
+  if (error instanceof multer.MulterError) {
+    if (error.code === "LIMIT_FILE_SIZE") {
+      return res.status(413).json({ error: "Profile images must be 2 MB or smaller." });
+    }
+    return res.status(400).json({ error: "Send one file using the profileImage field." });
+  }
+
+  if (error.code === "INVALID_IMAGE_TYPE") {
+    return res.status(415).json({ error: error.message });
   }
 
   if (error.type === "entity.parse.failed") {

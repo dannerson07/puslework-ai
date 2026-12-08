@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import api, { tokenKey } from '@/lib/api';
 import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import LandingPage from '@/pages/LandingPage';
 import AuthPage from '@/pages/AuthPage';
 import DashboardPage from '@/pages/DashboardPage';
 import UsersPage from '@/pages/UsersPage';
+import ProfilePage from '@/pages/ProfilePage';
 import NewTaskPage from '@/pages/NewTaskPage';
 import TasksPage from '@/pages/TasksPage';
 import TaskRecordPage from '@/pages/TaskRecordPage';
@@ -14,25 +16,65 @@ const navLinkClass = buttonVariants({
   className: 'h-10 px-3 aria-[current=page]:bg-secondary',
 });
 
-const demoSessionKey = 'pulseworks-demo-session';
-
 function RequireSignIn({ signedIn }) {
   return signedIn ? <Outlet /> : <Navigate to="/login" replace />;
 }
 
 export default function App() {
-  const [signedIn, setSignedIn] = useState(
-    () => sessionStorage.getItem(demoSessionKey) === 'active',
-  );
+  const [token, setToken] = useState(() => sessionStorage.getItem(tokenKey));
+  const [user, setUser] = useState(null);
+  const [sessionError, setSessionError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const signedIn = Boolean(user);
 
-  function startDemoSession() {
-    sessionStorage.setItem(demoSessionKey, 'active');
-    setSignedIn(true);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    api.get('/auth/me', { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setUser(data);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error.response?.status === 401) {
+          sessionStorage.removeItem(tokenKey);
+          setToken(null);
+          setUser(null);
+        } else {
+          setSessionError(true);
+        }
+      });
+    return () => controller.abort();
+  }, [token, attempt]);
+
+  function startSession(newToken) {
+    sessionStorage.setItem(tokenKey, newToken);
+    setSessionError(false);
+    setToken(newToken);
   }
 
-  function endDemoSession() {
-    sessionStorage.removeItem(demoSessionKey);
-    setSignedIn(false);
+  function endSession() {
+    sessionStorage.removeItem(tokenKey);
+    setToken(null);
+    setUser(null);
+    setSessionError(false);
+  }
+
+  if (token && !user) {
+    return (
+      <main className="mx-auto max-w-3xl px-4 py-10">
+        {sessionError ? (
+          <>
+            <p role="alert">Couldn’t check your session. Check the backend connection.</p>
+            <button type="button" className={navLinkClass} onClick={() => {
+              setSessionError(false);
+              setAttempt((value) => value + 1);
+            }}>Retry</button>
+            <button type="button" className={navLinkClass} onClick={endSession}>Sign out</button>
+          </>
+        ) : <p role="status">Checking your session…</p>}
+      </main>
+    );
   }
 
   return (
@@ -66,6 +108,7 @@ export default function App() {
                   <NavLink to="/users" end className={navLinkClass}>
                     Users
                   </NavLink>
+                  <NavLink to="/profile" className={navLinkClass}>My profile</NavLink>
                   <NavLink to="/tasks" end className={navLinkClass}>
                     My Tasks
                   </NavLink>
@@ -77,7 +120,7 @@ export default function App() {
             </div>
 
             {signedIn ? (
-              <button type="button" className={navLinkClass} onClick={endDemoSession}>
+              <button type="button" className={navLinkClass} onClick={endSession}>
                 Sign out
               </button>
             ) : (
@@ -105,18 +148,21 @@ export default function App() {
         <Route
           path="/login"
           element={signedIn ? <Navigate to="/" replace /> : (
-            <AuthPage key="login" mode="login" onDemoSignIn={startDemoSession} />
+            <AuthPage key="login" mode="login" onSignIn={startSession} />
           )}
         />
         <Route
           path="/register"
           element={signedIn ? <Navigate to="/" replace /> : (
-            <AuthPage key="register" mode="register" onDemoSignIn={startDemoSession} />
+            <AuthPage key="register" mode="register" onSignIn={startSession} />
           )}
         />
         <Route element={<RequireSignIn signedIn={signedIn} />}>
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="users" element={<UsersPage />} />
+          <Route path="profile" element={<ProfilePage user={user} onImageChange={(profileImage) =>
+            setUser((current) => current?._id === user._id ? { ...current, profileImage } : current)
+          } />} />
           <Route path="tasks" element={<TasksPage />} />
           <Route path="tasks/new" element={<NewTaskPage />} />
           <Route path="tasks/:taskId" element={<TaskRecordPage key="details" />} />
