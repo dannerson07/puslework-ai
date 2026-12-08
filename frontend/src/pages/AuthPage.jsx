@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import api from '@/lib/api';
-import { createUser } from '@/services/userService';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import {
@@ -54,11 +53,11 @@ export default function AuthPage({ mode, onSignIn }) {
     setIsSubmitting(true);
     try {
       if (isRegister) {
-        await createUser({ fullName: fields.get('fullName').trim(), email, password });
+        await api.post('/auth/register', { fullName: fields.get('fullName').trim(), email, password });
         accountCreated = true;
       }
-      const { data } = await api.post('/auth/login', { email, password });
-      onSignIn(data.token);
+      await api.post('/auth/login', { email, password });
+      onSignIn();
     } catch (error) {
       const data = error.response?.data;
       setMessage(accountCreated

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import api, { tokenKey } from '@/lib/api';
+import api from '@/lib/api';
 import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
 import LandingPage from '@/pages/LandingPage';
@@ -21,14 +21,17 @@ function RequireSignIn({ signedIn }) {
 }
 
 export default function App() {
-  const [token, setToken] = useState(() => sessionStorage.getItem(tokenKey));
   const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [sessionError, setSessionError] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const signedIn = Boolean(user);
+  const canCreate = ['admin', 'manager'].includes(user?.role);
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
-    if (!token) return;
     const controller = new AbortController();
     api.get('/auth/me', { signal: controller.signal })
       .then(({ data }) => {
@@ -36,41 +39,51 @@ export default function App() {
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
-        if (error.response?.status === 401) {
-          sessionStorage.removeItem(tokenKey);
-          setToken(null);
-          setUser(null);
-        } else {
-          setSessionError(true);
-        }
+        if (error.response?.status !== 401) setSessionError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCheckingSession(false);
       });
     return () => controller.abort();
-  }, [token, attempt]);
+  }, [attempt]);
 
-  function startSession(newToken) {
-    sessionStorage.setItem(tokenKey, newToken);
+  function startSession() {
     setSessionError(false);
-    setToken(newToken);
+    setSignOutError(false);
+    setCheckingSession(true);
+    setAttempt((value) => value + 1);
   }
 
-  function endSession() {
-    sessionStorage.removeItem(tokenKey);
-    setToken(null);
-    setUser(null);
-    setSessionError(false);
+  async function endSession() {
+    setSigningOut(true);
+    setSignOutError(false);
+    try {
+      await api.post('/auth/logout');
+      setUser(null);
+      setSessionError(false);
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
   }
 
-  if (token && !user) {
+  const signOutButton = (
+    <button type="button" className={navLinkClass} onClick={endSession} disabled={signingOut}>
+      {signingOut ? 'Signing out…' : 'Sign out'}
+    </button>
+  );
+  const signOutMessage = signOutError && <p role="alert">Couldn’t sign out. Try again.</p>;
+
+  if (checkingSession || sessionError) {
     return (
       <main className="mx-auto max-w-3xl px-4 py-10">
         {sessionError ? (
           <>
             <p role="alert">Couldn’t check your session. Check the backend connection.</p>
-            <button type="button" className={navLinkClass} onClick={() => {
-              setSessionError(false);
-              setAttempt((value) => value + 1);
-            }}>Retry</button>
-            <button type="button" className={navLinkClass} onClick={endSession}>Sign out</button>
+            <button type="button" className={navLinkClass} onClick={startSession} disabled={signingOut}>Retry</button>
+            {signOutButton}
+            {signOutMessage}
           </>
         ) : <p role="status">Checking your session…</p>}
       </main>
@@ -105,25 +118,21 @@ export default function App() {
                   <NavLink to="/dashboard" end className={navLinkClass}>
                     Dashboard
                   </NavLink>
-                  <NavLink to="/users" end className={navLinkClass}>
+                  {isAdmin && <NavLink to="/users" end className={navLinkClass}>
                     Users
-                  </NavLink>
+                  </NavLink>}
                   <NavLink to="/profile" className={navLinkClass}>My profile</NavLink>
                   <NavLink to="/tasks" end className={navLinkClass}>
                     My Tasks
                   </NavLink>
-                  <NavLink to="/tasks/new" className={navLinkClass}>
+                  {canCreate && <NavLink to="/tasks/new" className={navLinkClass}>
                     New Task
-                  </NavLink>
+                  </NavLink>}
                 </>
               )}
             </div>
 
-            {signedIn ? (
-              <button type="button" className={navLinkClass} onClick={endSession}>
-                Sign out
-              </button>
-            ) : (
+            {signedIn ? signOutButton : (
               <div className="flex flex-wrap items-center gap-1">
                 <NavLink to="/login" className={navLinkClass}>
                   Login
@@ -141,10 +150,11 @@ export default function App() {
             )}
           </div>
         </nav>
+        {signOutMessage}
       </header>
 
       <Routes>
-        <Route path="/" element={<LandingPage signedIn={signedIn} />} />
+        <Route path="/" element={<LandingPage signedIn={signedIn} canCreate={canCreate} />} />
         <Route
           path="/login"
           element={signedIn ? <Navigate to="/" replace /> : (
@@ -158,15 +168,15 @@ export default function App() {
           )}
         />
         <Route element={<RequireSignIn signedIn={signedIn} />}>
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="users" element={<UsersPage />} />
+          <Route path="dashboard" element={<DashboardPage canCreate={canCreate} />} />
+          <Route path="users" element={isAdmin ? <UsersPage /> : <Navigate to="/tasks" replace />} />
           <Route path="profile" element={<ProfilePage user={user} onImageChange={(profileImage) =>
             setUser((current) => current?._id === user._id ? { ...current, profileImage } : current)
           } />} />
-          <Route path="tasks" element={<TasksPage />} />
-          <Route path="tasks/new" element={<NewTaskPage />} />
-          <Route path="tasks/:taskId" element={<TaskRecordPage key="details" />} />
-          <Route path="tasks/:taskId/edit" element={<TaskRecordPage key="edit" mode="edit" />} />
+          <Route path="tasks" element={<TasksPage canCreate={canCreate} />} />
+          <Route path="tasks/new" element={canCreate ? <NewTaskPage /> : <Navigate to="/tasks" replace />} />
+          <Route path="tasks/:taskId" element={<TaskRecordPage key="details" role={user?.role} />} />
+          <Route path="tasks/:taskId/edit" element={<TaskRecordPage key="edit" mode="edit" role={user?.role} />} />
         </Route>
         <Route
           path="*"

@@ -1,4 +1,5 @@
 const express = require("express");
+const cookieParser = require("cookie-parser");
 const connectDB = require("./config/dbConfig");
 const helmetConfig = require("./config/helmetConfig");
 const corsConfig = require("./config/corsConfig");
@@ -13,6 +14,7 @@ const port = process.env.PORT || 5000;
 
 app.use(helmetConfig);
 app.use(corsConfig);
+app.use(cookieParser());
 app.use(express.json());
 
 app.get("/api/health", (req, res) => {
@@ -22,9 +24,9 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-app.use("/api/employees", employeeRoutes);
-app.use("/users", userRoutes);
-app.use("/tasks", taskRoutes);
+app.use("/api/employees", require("./middleware/requireAuth"), require("./middleware/allowRoles")("admin"), employeeRoutes);
+app.use(["/api/users", "/users"], userRoutes);
+app.use(["/api/tasks", "/tasks"], taskRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/auth", authRoutes);
 app.use(errorHandler);
@@ -32,6 +34,7 @@ app.use(errorHandler);
 async function startServer() {
   try {
     await connectDB();
+    await require("./models/User").updateMany({ role: "member" }, { $set: { role: "employee" } });
 
     app.listen(port, () => {
       console.log(`PulseWorks backend running at http://localhost:${port}`);

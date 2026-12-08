@@ -28,8 +28,8 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["member", "admin"],
-      default: "member",
+      enum: ["employee", "manager", "admin"],
+      default: "employee",
       required: true,
     },
     profileImage: {

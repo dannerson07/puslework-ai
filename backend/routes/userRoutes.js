@@ -4,14 +4,17 @@ const {
   listUsers,
   getUserById,
   updateUser,
+  promoteEmployee,
   deleteUser,
 } = require("../controllers/userController");
 const requireAuth = require("../middleware/requireAuth");
+const allowRoles = require("../middleware/allowRoles");
+const User = require("../models/User");
 const profileImageUpload = require("../middleware/profileImageUpload");
 const { uploadProfileImage, deleteProfileImage } = require("../controllers/profileImageController");
 
 function requireOwnAccount(req, res, next) {
-  if (!req.user._id.equals(req.params.id)) {
+  if (req.user.role !== "admin" && !req.user._id.equals(req.params.id)) {
     return res.status(403).json({ error: "You can only change your own account." });
   }
 
@@ -28,10 +31,15 @@ router.post(
 
 router.delete("/me/profile-image", requireAuth, deleteProfileImage);
 
-router.get("/", listUsers);
-router.post("/", createUser);
-router.get("/:id", getUserById);
+router.get("/", requireAuth, allowRoles("admin"), listUsers);
+router.post("/", requireAuth, allowRoles("admin"), createUser);
+router.get("/assignees", requireAuth, allowRoles("admin", "manager"), async (req, res) => {
+  const filter = req.user.role === "admin" ? {} : { $or: [{ role: "employee" }, { _id: req.user._id }] };
+  res.json(await User.find(filter).select("fullName"));
+});
+router.get("/:id", requireAuth, requireOwnAccount, getUserById);
 router.put("/:id", requireAuth, requireOwnAccount, updateUser);
+router.put("/:id/role", requireAuth, allowRoles("admin"), promoteEmployee);
 router.delete("/:id", requireAuth, requireOwnAccount, deleteUser);
 
 module.exports = router;

@@ -11,6 +11,20 @@ const taskFields = [
     "status",
 ];
 
+function taskScope(user) {
+    if (user.role === "admin") return {};
+    if (user.role === "manager") {
+        return { $or: [{ createdBy: user._id }, { assignedEmployeeId: user._id }] };
+    }
+    return { assignedEmployeeId: user._id };
+}
+
+function eligibleAssignee(user, id) {
+    const filter = { _id: id };
+    if (user.role === "manager" && !user._id.equals(id)) filter.role = "employee";
+    return User.exists(filter);
+}
+
 function isValidDueDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
         return false;
@@ -53,10 +67,10 @@ async function createTask(req, res, next) {
     const dueDate = new Date(`${body.dueDate}T00:00:00.000Z`);
 
     try {
-        const task = new Task({ ...body, dueDate });
+        const task = new Task({ ...body, dueDate, createdBy: req.user._id });
         await task.validate();
 
-        const assignee = await User.exists({ _id: task.assignedEmployeeId });
+        const assignee = await eligibleAssignee(req.user, task.assignedEmployeeId);
         if (!assignee) {
             return res.status(404).json({ error: "Assigned user not found." });
         }
@@ -70,7 +84,7 @@ async function createTask(req, res, next) {
 
 async function listTasks(req, res, next) {
     try {
-        const tasks = await Task.find({})
+        const tasks = await Task.find(taskScope(req.user))
             .populate("assignedEmployeeId", "fullName");
 
         return res.status(200).json(tasks);
@@ -87,7 +101,7 @@ async function getTaskById(req, res, next) {
     }
 
     try {
-        const task = await Task.findById(id)
+        const task = await Task.findOne({ _id: id, ...taskScope(req.user) })
             .populate("assignedEmployeeId", "fullName");
 
         if (!task) {
@@ -113,6 +127,9 @@ async function updateTask(req, res, next) {
   }
 
   const fields = Object.keys(body);
+  if (req.user.role === "employee" && fields.some((field) => field !== "status")) {
+    return res.status(403).json({ error: "Employees can only change task status." });
+  }
 
   if (fields.length === 0) {
     return res.status(400).json({ error: "Provide at least one field to update." });
@@ -143,14 +160,14 @@ async function updateTask(req, res, next) {
         return res.status(400).json({ error: "Provide a valid assigned user ID." });
       }
 
-      const assignee = await User.exists({ _id: changes.assignedEmployeeId });
+      const assignee = await eligibleAssignee(req.user, changes.assignedEmployeeId);
       if (!assignee) {
         return res.status(404).json({ error: "Assigned user not found." });
       }
     }
 
-    const task = await Task.findByIdAndUpdate(
-      id,
+    const task = await Task.findOneAndUpdate(
+      { _id: id, ...taskScope(req.user) },
       { $set: changes },
       { new: true, runValidators: true }
     ).populate("assignedEmployeeId", "fullName");

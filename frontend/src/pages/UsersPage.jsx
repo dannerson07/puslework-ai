@@ -1,9 +1,44 @@
 import useUsers from '@/hooks/useUsers';
 import { useState } from 'react';
-import { createUser, deleteUser, updateUser } from '@/services/userService';
+import { createUser, deleteUser, promoteEmployee, updateUser } from '@/services/userService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+
+function EmployeePromotion({ user, onSaved }) {
+  const [role, setRole] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function promote(event) {
+    event.preventDefault();
+    if (!role || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      onSaved(await promoteEmployee(user._id, role));
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || 'Couldn’t save the role. Please try again.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={promote} className="flex flex-wrap items-center gap-2">
+      <select aria-label={`New role for ${user.fullName}`} value={role}
+        onChange={(event) => setRole(event.target.value)} disabled={saving}
+        className="rounded-md border border-input bg-background px-2 py-2 text-sm">
+        <option value="">Choose role</option>
+        <option value="manager">Manager</option>
+        <option value="admin">Admin</option>
+      </select>
+      <Button type="submit" variant="outline" disabled={!role || saving}>
+        {saving ? 'Promoting…' : 'Promote'}
+      </Button>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </form>
+  );
+}
 
 function EditUserForm({ user, onSaved, onCancel }) {
   const [saving, setSaving] = useState(false);
@@ -147,6 +182,9 @@ export default function UsersPage() {
                 <span className="rounded-full bg-secondary px-3 py-1 text-xs font-medium capitalize text-secondary-foreground">
                   {user.role}
                 </span>
+                {user.role === 'employee' && (
+                  <EmployeePromotion user={user} onSaved={replaceUser} />
+                )}
                 <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" disabled={editingId !== null || deletingId !== null}
                   aria-label={`Edit ${user.fullName}`} onClick={() => setEditingId(user._id)}>

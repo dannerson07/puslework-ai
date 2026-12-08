@@ -24,4 +24,4 @@ function verifyAccessToken(token) {
   return jwt.verify(token, secret, { algorithms: [algorithm] });
 }
 
-module.exports = { signAccessToken, verifyAccessToken };
+module.exports = { signAccessToken, verifyAccessToken, lifetimeSeconds };

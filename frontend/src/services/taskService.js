@@ -4,6 +4,7 @@ function toFormTask(task) {
   return {
     id: task._id,
     title: task.title,
+    assigneeName: task.assignedEmployeeId?.fullName,
     description: task.description,
     assignedEmployeeId: task.assignedEmployeeId?._id ?? task.assignedEmployeeId ?? '',
     priority: task.priority,

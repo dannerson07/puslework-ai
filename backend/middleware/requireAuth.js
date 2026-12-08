@@ -1,18 +1,18 @@
 const { verifyAccessToken } = require("../config/jwtConfig");
+const { cookieName } = require("../config/authCookie");
 const mongoose = require("mongoose");
 const User = require("../models/User");
 
 async function requireAuth(req, res, next) {
-  const header = req.get("Authorization") ?? "";
-  const match = /^Bearer ([^\s]+)$/i.exec(header);
+  const token = req.cookies?.[cookieName];
 
-  if (!match) {
+  if (!token) {
     return res.status(401).json({ error: "Sign in to continue." });
   }
 
   let claims;
   try {
-    claims = verifyAccessToken(match[1]);
+    claims = verifyAccessToken(token);
   } catch {
     return res.status(401).json({ error: "Invalid or expired token." });
   }

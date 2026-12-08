@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import useUsers from '@/hooks/useUsers';
+import { listAssignees } from '@/services/userService';
 
 const createTaskSchema = (users) => z.object({
     title: z
@@ -61,7 +62,7 @@ function TaskField({ name, label, error, children }) {
 }
 
 export default function TaskForm(props) {
-    const { users, status } = useUsers();
+    const { users, status } = useUsers(listAssignees);
 
     if (status !== 'ready' || users.length === 0) {
         const message = status === 'loading'

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listUsers } from '@/services/userService';
 
-export default function useUsers() {
+export default function useUsers(load = listUsers) {
   const [users, setUsers] = useState([]);
   const [status, setStatus] = useState('loading');
 
@@ -10,7 +10,7 @@ export default function useUsers() {
 
     async function loadUsers() {
       try {
-        const data = await listUsers(controller.signal);
+        const data = await load(controller.signal);
 
         if (!controller.signal.aborted) {
           setUsers(data);
@@ -25,7 +25,7 @@ export default function useUsers() {
 
     loadUsers();
     return () => controller.abort();
-  }, []);
+  }, [load]);
 
   function addUser(user) {
     setUsers((current) => [...current, user]);

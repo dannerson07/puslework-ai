@@ -1,6 +1,8 @@
 const bcrypt = require("bcryptjs");
 const { signAccessToken } = require("../config/jwtConfig");
+const { setAuthCookie, clearAuthCookie } = require("../config/authCookie");
 const User = require("../models/User");
+
 async function login(req, res, next) {
   const { email, password } = req.body ?? {};
 
@@ -25,14 +27,21 @@ async function login(req, res, next) {
 
     const token = signAccessToken(user.id);
 
-    return res.json({ token });
+    setAuthCookie(res, token);
+    return res.status(204).end();
   } catch (error) {
     return next(error);
   }
 }
 
 function getMe(req, res) {
+  res.set("Cache-Control", "no-store");
   return res.json(req.user);
 }
 
-module.exports = { login, getMe };
+function logout(req, res) {
+  clearAuthCookie(res);
+  return res.status(204).end();
+}
+
+module.exports = { login, getMe, logout };

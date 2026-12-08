@@ -22,7 +22,7 @@ const features = [
   },
 ];
 
-export default function LandingPage({ signedIn }) {
+export default function LandingPage({ signedIn, canCreate }) {
   return (
     <main className="mx-auto max-w-6xl px-4 sm:px-6">
       <section
@@ -45,12 +45,12 @@ export default function LandingPage({ signedIn }) {
 
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
             <Link
-              to={signedIn ? '/tasks/new' : '/login'}
+              to={signedIn ? (canCreate ? '/tasks/new' : '/tasks') : '/login'}
               className={buttonVariants({
                 className: 'h-11 px-5',
               })}
             >
-              {signedIn ? 'Create a task' : 'Log in to create a task'}
+              {signedIn ? (canCreate ? 'Create a task' : 'View my tasks') : 'Log in'}
             </Link>
             <a
               href="#features"

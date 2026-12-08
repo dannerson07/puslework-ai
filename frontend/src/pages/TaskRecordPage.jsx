@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import TaskForm from '@/components/TaskForm';
-import useUsers from '@/hooks/useUsers';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { deleteTask, getTask, updateTask } from '@/services/taskService';
@@ -12,19 +11,14 @@ const statusLabels = {
   completed: 'Completed',
 };
 
-function AssigneeName({ id }) {
-  const { users, status } = useUsers();
-  if (status === 'loading') return 'Loading employee…';
-  if (status === 'error') return 'Couldn’t load employee name.';
-  return users.find((user) => user._id === id)?.fullName ?? 'Employee unavailable';
-}
-
-export default function TaskRecordPage({ mode = 'details' }) {
+export default function TaskRecordPage({ mode = 'details', role }) {
   const { taskId } = useParams();
   const navigate = useNavigate();
   const [result, setResult] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   useEffect(() => {
     let active = true;
 
@@ -86,6 +80,35 @@ export default function TaskRecordPage({ mode = 'details' }) {
   const detailsPath = `/tasks/${task.id}`;
 
   if (mode === 'edit') {
+    if (role === 'employee') {
+      async function saveStatus(event) {
+        event.preventDefault();
+        const status = new FormData(event.currentTarget).get('status');
+        setSaving(true);
+        setSaveError('');
+        try {
+          await updateTask(task.id, { status });
+          navigate(detailsPath, { replace: true });
+        } catch {
+          setSaveError('Couldn’t update the task status.');
+          setSaving(false);
+        }
+      }
+      return (
+        <main className="mx-auto max-w-xl px-4 py-10">
+          <h1 className="text-xl font-semibold">{task.title}</h1>
+          <form onSubmit={saveStatus} className="mt-5 grid gap-4">
+            <label htmlFor="status">Task status</label>
+            <select name="status" id="status" defaultValue={task.status} className="form-control">
+              {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            {saveError && <p role="alert">{saveError}</p>}
+            <button disabled={saving} className={buttonVariants()}>Save changes</button>
+            <Link to={detailsPath}>Cancel</Link>
+          </form>
+        </main>
+      );
+    }
     return (
       <TaskForm
         key={task.id}
@@ -112,7 +135,7 @@ export default function TaskRecordPage({ mode = 'details' }) {
           <dl className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
             <div>
               <dt className="text-sm text-muted-foreground">Assigned employee</dt>
-              <dd className="mt-1 font-medium"><AssigneeName id={task.assignedEmployeeId} /></dd>
+              <dd className="mt-1 font-medium">{task.assigneeName ?? 'Employee unavailable'}</dd>
             </div>
             <div>
               <dt className="text-sm text-muted-foreground">Priority</dt>
@@ -131,14 +154,14 @@ export default function TaskRecordPage({ mode = 'details' }) {
             <Link to={`${detailsPath}/edit`} className={buttonVariants({ className: 'h-11 px-5' })}>
               Edit task
             </Link>
-            <button
+            {role === 'admin' && <button
               type="button"
               onClick={handleDelete}
               disabled={isDeleting}
               className={buttonVariants({ variant: 'outline', className: 'h-11 px-5 text-destructive' })}
             >
               {isDeleting ? 'Deleting…' : 'Delete task'}
-            </button>
+            </button>}
           </div>
           {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">{deleteError}</p>}
         </CardContent>

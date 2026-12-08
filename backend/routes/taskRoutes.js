@@ -8,11 +8,14 @@ const {
 } = require("../controllers/taskController");
 
 const router = express.Router();
+const requireAuth = require("../middleware/requireAuth");
+const allowRoles = require("../middleware/allowRoles");
+router.use(requireAuth, allowRoles("admin", "manager", "employee"));
 
-router.post("/", createTask);
+router.post("/", allowRoles("admin", "manager"), createTask);
 router.get("/", listTasks);
 router.get("/:id", getTaskById);
 router.put("/:id", updateTask);
-router.delete("/:id", deleteTask);
+router.delete("/:id", allowRoles("admin"), deleteTask);
 
 module.exports = router;

@@ -10,7 +10,7 @@ const statusLabels = {
   completed: 'Completed',
 };
 
-export default function DashboardPage() {
+export default function DashboardPage({ canCreate }) {
   const [requestVersion, setRequestVersion] = useState(0);
   const [result, setResult] = useState({ status: 'loading' });
 
@@ -43,7 +43,7 @@ export default function DashboardPage() {
         starting status.
       </p>
 
-      <Card className="mt-6 max-w-xl rounded-xl border border-border border-t-4 border-t-[var(--brand-accent)] py-6 ring-0">
+      {canCreate && <Card className="mt-6 max-w-xl rounded-xl border border-border border-t-4 border-t-[var(--brand-accent)] py-6 ring-0">
         <CardContent className="px-6">
           <h2 className="text-xl font-semibold tracking-tight">Task workspace</h2>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -56,7 +56,7 @@ export default function DashboardPage() {
             Create a task
           </Link>
         </CardContent>
-      </Card>
+      </Card>}
 
       <section aria-labelledby="workspace-tasks-heading" className="mt-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -110,7 +110,7 @@ export default function DashboardPage() {
               ))}
             </ul>
           ) : (
-            <p role="status" className="text-sm text-muted-foreground">No tasks yet. Create a task to get started.</p>
+            <p role="status" className="text-sm text-muted-foreground">No tasks to show yet.</p>
           ))}
         </div>
       </section>

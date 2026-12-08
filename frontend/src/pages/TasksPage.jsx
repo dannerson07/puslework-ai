@@ -10,7 +10,7 @@ const statusLabels = {
   completed: 'Completed',
 };
 
-export default function TasksPage() {
+export default function TasksPage({ canCreate }) {
   const [tasks, setTasks] = useState(null);
   const [error, setError] = useState('');
 
@@ -34,9 +34,9 @@ export default function TasksPage() {
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight">My Tasks</h1>
-        <Link to="/tasks/new" className={buttonVariants({ className: 'h-11 px-5' })}>
+        {canCreate && <Link to="/tasks/new" className={buttonVariants({ className: 'h-11 px-5' })}>
           Create a task
-        </Link>
+        </Link>}
       </div>
 
       {error && (
@@ -49,7 +49,7 @@ export default function TasksPage() {
       )}
       {tasks?.length === 0 && (
         <p className="mt-6 text-sm text-muted-foreground">
-          You haven’t created any tasks yet.
+          No tasks to show yet.
         </p>
       )}
       {tasks?.length > 0 && (

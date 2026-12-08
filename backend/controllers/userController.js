@@ -131,4 +131,29 @@ async function deleteUser(req, res, next) {
   }
 }
 
-module.exports = { createUser, listUsers, getUserById, updateUser, deleteUser };
+async function promoteEmployee(req, res, next) {
+  const { id } = req.params;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid user ID." });
+  }
+  const role = req.body?.role;
+  if (!["manager", "admin"].includes(role) || Object.keys(req.body).length !== 1) {
+    return res.status(400).json({ error: "Choose Manager or Admin as the new role." });
+  }
+  try {
+    const user = await User.findOneAndUpdate(
+      { _id: id, role: "employee" },
+      { $set: { role } },
+      { returnDocument: "after", runValidators: true }
+    );
+    if (user) return res.json(user);
+    if (!(await User.exists({ _id: id }))) {
+      return res.status(404).json({ error: "User not found." });
+    }
+    return res.status(409).json({ error: "This user is no longer an Employee. Refresh the list." });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { createUser, listUsers, getUserById, updateUser, deleteUser, promoteEmployee };
