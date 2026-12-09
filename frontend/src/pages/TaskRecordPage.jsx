@@ -1,10 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import TaskForm from '@/components/TaskForm';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { deleteTask, getTask, updateTask } from '@/services/taskService';
+import { getSocket } from '@/lib/socket';
+import useSocketRefresh from '@/hooks/useSocketRefresh';
+import { addTaskComment, deleteTask, getTask, updateTask } from '@/services/taskService';
 import TaskSummarizer from '@/components/TaskSummarizer';
+
+const commentSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1, 'Enter a comment.')
+    .max(1000, 'Keep comments within 1000 characters.'),
+});
 
 const statusLabels = {
   pending: 'Pending',
@@ -36,6 +49,33 @@ export default function TaskRecordPage({ mode = 'details', role }) {
       active = false;
     };
   }, [taskId]);
+
+  useEffect(() => {
+    const socket = getSocket();
+    function handleLiveComment(payload) {
+      if (payload?.taskId !== taskId) return;
+      setResult((current) =>
+        current?.task ? { ...current, task: { ...current.task, comments: payload.comments } } : current
+      );
+    }
+    socket.on('task:comment', handleLiveComment);
+    return () => {
+      socket.off('task:comment', handleLiveComment);
+    };
+  }, [taskId]);
+
+  const silentRefresh = useCallback(
+    (payload) => {
+      const targetId = payload?.targetTask?._id ?? payload?.targetTask ?? payload?.targetTaskId;
+      if (targetId && String(targetId) !== String(taskId)) return;
+      getTask(taskId)
+        .then((task) => setResult({ taskId, task }))
+        .catch(() => {});
+    },
+    [taskId]
+  );
+
+  useSocketRefresh(['task', 'comment'], silentRefresh);
 
   if (result?.taskId !== taskId) {
     return (
@@ -179,6 +219,90 @@ export default function TaskRecordPage({ mode = 'details', role }) {
           {deleteError && <p role="alert" className="mt-3 text-sm text-destructive">{deleteError}</p>}
         </CardContent>
       </Card>
+
+      <TaskCommentsSection
+        taskId={task.id}
+        comments={task.comments ?? []}
+        onAdded={(updatedTask) => setResult({ taskId, task: updatedTask })}
+      />
     </main>
+  );
+}
+
+function TaskCommentsSection({ taskId, comments, onAdded }) {
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(commentSchema),
+    defaultValues: { text: '' },
+  });
+
+  async function onSubmit(values) {
+    try {
+      const updated = await addTaskComment(taskId, values.text);
+      reset({ text: '' });
+      onAdded(updated);
+    } catch (requestError) {
+      setError('root', {
+        message: requestError.response?.data?.error || 'Couldn’t post your comment.',
+      });
+    }
+  }
+
+  return (
+    <Card className="mt-6 rounded-xl border border-border py-6 ring-0">
+      <CardContent className="grid gap-5 px-6">
+        <h2 className="text-lg font-semibold">Comments & updates ({comments.length})</h2>
+
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="grid gap-3">
+          <textarea
+            rows={3}
+            placeholder="Share a status update or comment with the team…"
+            className="form-control resize-y"
+            aria-label="Add a comment"
+            {...register('text')}
+          />
+          {errors.text && <p role="alert" className="text-sm text-destructive">{errors.text.message}</p>}
+          {errors.root?.message && (
+            <p role="alert" className="text-sm text-destructive">{errors.root.message}</p>
+          )}
+          <Button type="submit" disabled={isSubmitting} className="w-fit">
+            {isSubmitting ? 'Posting…' : 'Post comment'}
+          </Button>
+        </form>
+
+        {comments.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No comments on this task yet.</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-xl border border-border bg-background">
+            {comments.map((comment) => (
+              <li key={comment._id} className="px-4 py-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">
+                    {comment.authorId?.fullName ?? 'Workspace member'}
+                    {comment.authorId?.role ? ` (${comment.authorId.role})` : ''}
+                  </span>
+                  {comment.createdAt && (
+                    <time className="text-xs text-muted-foreground">
+                      {new Date(comment.createdAt).toLocaleString([], {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  )}
+                </div>
+                <p className="mt-1 whitespace-pre-wrap text-foreground">{comment.text}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
   );
 }

@@ -1,7 +1,8 @@
 const bcrypt = require("bcryptjs");
-const { signAccessToken } = require("../config/jwtConfig");
-const { setAuthCookie, clearAuthCookie } = require("../config/authCookie");
+const { signAccessToken, verifyAccessToken } = require("../config/jwtConfig");
+const { cookieName, setAuthCookie, clearAuthCookie } = require("../config/authCookie");
 const User = require("../models/User");
+const { disconnectUserSockets } = require("../services/socketService");
 
 async function login(req, res, next) {
   const { email, password } = req.body ?? {};
@@ -45,7 +46,18 @@ function getMe(req, res) {
   return res.json(req.user);
 }
 
-function logout(req, res) {
+async function logout(req, res) {
+  const token = req.cookies?.[cookieName];
+  if (token) {
+    try {
+      const claims = verifyAccessToken(token);
+      if (claims?.sub) {
+        await disconnectUserSockets(claims.sub);
+      }
+    } catch {
+      // Ignore expired/invalid token on logout
+    }
+  }
   clearAuthCookie(res);
   return res.status(204).end();
 }

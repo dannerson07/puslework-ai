@@ -2,6 +2,8 @@ const User = require("../models/User");
 const Team = require("../models/Team");
 const Project = require("../models/Project");
 const mongoose = require("mongoose");
+const { getAdminIds, recordAndBroadcastActivity } = require("../services/activityService");
+const { getIO, syncUserRooms, disconnectUserSockets } = require("../services/socketService");
 
 async function createUser(req, res, next) {
   const body = req.body;
@@ -44,6 +46,18 @@ async function createUser(req, res, next) {
       email,
       password,
       ...(isAdminRequest && role ? { role } : {}),
+    });
+    const performerId = req.user?._id ?? user._id;
+    const adminIds = await getAdminIds(performerId);
+    await recordAndBroadcastActivity({
+      type: "user_created",
+      category: "admin",
+      message: req.user
+        ? `${req.user.fullName} created user ${user.fullName} (${user.role}).`
+        : `${user.fullName} registered a new account.`,
+      performedBy: performerId,
+      targetUser: user._id,
+      recipientIds: adminIds,
     });
     return res.status(201).json(user);
   } catch (error) {
@@ -158,6 +172,15 @@ async function updateUser(req, res, next) {
     }
 
     await user.save();
+    const adminIds = await getAdminIds(req.user._id);
+    await recordAndBroadcastActivity({
+      type: "user_updated",
+      category: "admin",
+      message: `${req.user.fullName} updated ${user.fullName}'s profile details.`,
+      performedBy: req.user._id,
+      targetUser: user._id,
+      recipientIds: [...adminIds, user._id],
+    });
     return res.status(200).json(user);
   } catch (error) {
     return next(error);
@@ -191,6 +214,11 @@ async function deleteUser(req, res, next) {
     }
 
     await Team.updateMany({ memberIds: id }, { $pull: { memberIds: id } });
+    await disconnectUserSockets(id);
+    const io = getIO();
+    if (io) {
+      io.to("admins").emit("workspace:sync", { category: "admin", targetUserId: id });
+    }
     return res.status(204).end();
   } catch (error) {
     return next(error);
@@ -218,6 +246,16 @@ async function promoteEmployee(req, res, next) {
     if (!user) {
       return res.status(404).json({ error: "User not found." });
     }
+    await syncUserRooms(user._id);
+    const adminIds = await getAdminIds(req.user._id);
+    await recordAndBroadcastActivity({
+      type: "user_role_updated",
+      category: "admin",
+      message: `${req.user.fullName} changed ${user.fullName}'s role to ${user.role}.`,
+      performedBy: req.user._id,
+      targetUser: user._id,
+      recipientIds: [...adminIds, user._id],
+    });
     return res.json(user);
   } catch (error) {
     return next(error);
@@ -245,6 +283,18 @@ async function setUserActivation(req, res, next) {
       { returnDocument: "after", runValidators: true }
     );
     if (!user) return res.status(404).json({ error: "User not found." });
+    if (!body.isActive) {
+      await disconnectUserSockets(user._id);
+    }
+    const adminIds = await getAdminIds(req.user._id);
+    await recordAndBroadcastActivity({
+      type: body.isActive ? "user_activated" : "user_deactivated",
+      category: "admin",
+      message: `${req.user.fullName} ${body.isActive ? "activated" : "deactivated"} ${user.fullName}'s account.`,
+      performedBy: req.user._id,
+      targetUser: user._id,
+      recipientIds: adminIds,
+    });
     return res.json(user);
   } catch (error) {
     return next(error);

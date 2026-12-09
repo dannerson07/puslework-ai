@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import useSocketRefresh from '@/hooks/useSocketRefresh';
 import { listTaskPage } from '@/services/taskService';
 import { listProjects } from '@/services/projectService';
 
@@ -72,6 +73,17 @@ export default function TasksPage({ canCreate }) {
   function changeQuery(changes) {
     setQuery((current) => ({ ...current, page: 1, ...changes }));
   }
+
+  const silentRefresh = useCallback(() => {
+    listTaskPage(query)
+      .then((data) => {
+        setResult(data);
+        setStatus('ready');
+      })
+      .catch(() => {});
+  }, [query]);
+
+  useSocketRefresh(['task', 'project', 'comment'], silentRefresh);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-16">

@@ -1,3 +1,4 @@
+const http = require("node:http");
 const express = require("express");
 const cookieParser = require("cookie-parser");
 const connectDB = require("./config/dbConfig");
@@ -12,9 +13,12 @@ const aiRoutes = require("./routes/aiRoutes");
 const teamRoutes = require("./routes/teamRoutes");
 const projectRoutes = require("./routes/projectRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
+const activityRoutes = require("./routes/activityRoutes");
 const { apiRateLimiter } = require("./middleware/rateLimiters");
+const { initSocket } = require("./services/socketService");
 
 const app = express();
+const server = http.createServer(app);
 const port = process.env.PORT || 5000;
 
 app.use(helmetConfig);
@@ -39,14 +43,16 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/teams", teamRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api", activityRoutes);
 app.use(errorHandler);
 
 async function startServer() {
   try {
     await connectDB();
     await require("./models/User").updateMany({ role: "member" }, { $set: { role: "employee" } });
+    initSocket(server);
 
-    app.listen(port, () => {
+    server.listen(port, () => {
       console.log(`PulseWorks backend running at http://localhost:${port}`);
     });
   } catch (error) {

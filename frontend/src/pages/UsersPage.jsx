@@ -1,8 +1,9 @@
 import EditUserForm from '@/components/EditUserForm';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import useSocketRefresh from '@/hooks/useSocketRefresh';
 import { createUser, deleteUser, listUserPage, promoteEmployee, setUserActivation } from '@/services/userService';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -120,7 +121,7 @@ export default function UsersPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setStatus('loading');
+    if (!result) setStatus('loading');
 
     async function loadPage() {
       try {
@@ -141,6 +142,17 @@ export default function UsersPage() {
     loadPage();
     return () => controller.abort();
   }, [query, revision]);
+
+  const silentRefresh = useCallback(() => {
+    listUserPage(query)
+      .then((data) => {
+        setResult(data);
+        setStatus('ready');
+      })
+      .catch(() => {});
+  }, [query]);
+
+  useSocketRefresh(['admin'], silentRefresh);
 
   async function handleCreate(values) {
     setSuccess('');

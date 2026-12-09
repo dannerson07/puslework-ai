@@ -4,6 +4,11 @@ const User = require("../models/User");
 const Project = require("../models/Project");
 const Team = require("../models/Team");
 const {
+  getTaskParticipantIds,
+  recordAndBroadcastActivity,
+} = require("../services/activityService");
+const { getIO } = require("../services/socketService");
+const {
   isPlainObject,
   escapeRegex,
   isValidIsoDate,
@@ -45,7 +50,8 @@ async function taskScope(user) {
 function populateTask(query) {
   return query
     .populate("assignedEmployeeId", "fullName email role")
-    .populate("projectId", "name status teamId");
+    .populate("projectId", "name status teamId")
+    .populate("comments.authorId", "fullName email role");
 }
 
 async function validateProjectAndAssignee(user, projectId, assignedEmployeeId) {
@@ -140,6 +146,20 @@ async function createTask(req, res, next) {
 
     await task.save();
     const populated = await populateTask(Task.findById(task._id));
+    const recipients = await getTaskParticipantIds(populated, req.user._id);
+    const teamId = populated.projectId?.teamId ?? null;
+    await recordAndBroadcastActivity({
+      type: "task_created",
+      category: "task",
+      message: `${req.user.fullName} created task "${populated.title}" assigned to ${populated.assignedEmployeeId?.fullName ?? "a member"}.`,
+      performedBy: req.user._id,
+      targetUser: populated.assignedEmployeeId?._id ?? null,
+      targetTeam: teamId,
+      targetProject: populated.projectId?._id ?? null,
+      targetTask: populated._id,
+      recipientIds: recipients,
+      feedRooms: teamId ? [`team:${teamId}`] : [],
+    });
     return res.status(201).json(populated);
   } catch (error) {
     return next(error);
@@ -303,12 +323,63 @@ async function updateTask(req, res, next) {
       }
     }
 
+    const prevAssigneeId = existing.assignedEmployeeId ? String(existing.assignedEmployeeId) : null;
+    const prevStatus = existing.status;
+    const prevPriority = existing.priority;
+    const prevDueDate = existing.dueDate ? existing.dueDate.toISOString().slice(0, 10) : null;
+
     for (const [field, value] of Object.entries(changes)) {
       existing.set(field, value);
     }
     await existing.save();
 
     const populated = await populateTask(Task.findById(existing._id));
+    const nextAssigneeId = populated.assignedEmployeeId?._id ? String(populated.assignedEmployeeId._id) : null;
+    const nextDueDate = populated.dueDate ? populated.dueDate.toISOString().slice(0, 10) : null;
+    const teamId = populated.projectId?.teamId ?? null;
+
+    const recipients = await getTaskParticipantIds(populated, req.user._id);
+    if (prevAssigneeId && prevAssigneeId !== String(req.user._id) && !recipients.includes(prevAssigneeId)) {
+      recipients.push(prevAssigneeId);
+    }
+
+    const changeParts = [];
+    if (prevStatus !== populated.status) changeParts.push(`status to ${populated.status.replace("_", " ")}`);
+    if (prevPriority !== populated.priority) changeParts.push(`priority to ${populated.priority}`);
+    if (prevDueDate !== nextDueDate) changeParts.push(`due date to ${nextDueDate}`);
+
+    const assigneeChanged = prevAssigneeId !== nextAssigneeId;
+    if (assigneeChanged) {
+      await recordAndBroadcastActivity({
+        type: "task_assigned",
+        category: "task",
+        message: `${req.user.fullName} assigned task "${populated.title}" to ${populated.assignedEmployeeId?.fullName ?? "a member"}.`,
+        performedBy: req.user._id,
+        targetUser: populated.assignedEmployeeId?._id ?? null,
+        targetTeam: teamId,
+        targetProject: populated.projectId?._id ?? null,
+        targetTask: populated._id,
+        recipientIds: recipients,
+        feedRooms: teamId ? [`team:${teamId}`] : [],
+      });
+    }
+
+    if (changeParts.length || !assigneeChanged) {
+      const detail = changeParts.length ? ` (${changeParts.join(", ")})` : "";
+      await recordAndBroadcastActivity({
+        type: "task_updated",
+        category: "task",
+        message: `${req.user.fullName} updated task "${populated.title}"${detail}.`,
+        performedBy: req.user._id,
+        targetUser: populated.assignedEmployeeId?._id ?? null,
+        targetTeam: teamId,
+        targetProject: populated.projectId?._id ?? null,
+        targetTask: populated._id,
+        recipientIds: recipients,
+        feedRooms: teamId ? [`team:${teamId}`] : [],
+      });
+    }
+
     return res.status(200).json(populated);
   } catch (error) {
     return next(error);
@@ -323,11 +394,85 @@ async function deleteTask(req, res, next) {
 
   try {
     const scope = await taskScope(req.user);
-    const result = await Task.deleteOne({ $and: [{ _id: id }, scope] });
-    if (result.deletedCount === 0) {
+    const task = await Task.findOneAndDelete({ $and: [{ _id: id }, scope] }).populate(
+      "projectId",
+      "teamId"
+    );
+    if (!task) {
       return res.status(404).json({ error: "Task not found." });
     }
+    const io = getIO();
+    if (io) {
+      const rooms = ["admins", `user:${task.assignedEmployeeId}`];
+      if (task.createdBy) rooms.push(`user:${task.createdBy}`);
+      if (task.projectId?.teamId) rooms.push(`team:${task.projectId.teamId}`);
+      io.to(rooms).emit("workspace:sync", { category: "task", targetTaskId: id });
+    }
     return res.status(204).end();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function addTaskComment(req, res, next) {
+  const { id } = req.params;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid task ID." });
+  }
+  const body = req.body;
+  if (!isPlainObject(body) || typeof body.text !== "string" || !body.text.trim()) {
+    return res.status(400).json({ error: "Enter a comment message." });
+  }
+  const allowed = ["text"];
+  if (Object.keys(body).some((key) => !allowed.includes(key))) {
+    return res.status(400).json({ error: "Send only text for the comment." });
+  }
+
+  try {
+    const scope = await taskScope(req.user);
+    const task = await Task.findOne({ $and: [{ _id: id }, scope] });
+    if (!task) {
+      return res.status(404).json({ error: "Task not found." });
+    }
+
+    task.comments.push({
+      authorId: req.user._id,
+      text: body.text.trim(),
+    });
+    await task.save();
+
+    const populated = await populateTask(Task.findById(task._id));
+    const recipients = await getTaskParticipantIds(populated, req.user._id);
+    const teamId = populated.projectId?.teamId ?? null;
+
+    await recordAndBroadcastActivity({
+      type: "task_comment_added",
+      category: "comment",
+      message: `${req.user.fullName} commented on task "${populated.title}".`,
+      performedBy: req.user._id,
+      targetUser: populated.assignedEmployeeId?._id ?? null,
+      targetTeam: teamId,
+      targetProject: populated.projectId?._id ?? null,
+      targetTask: populated._id,
+      recipientIds: recipients,
+      feedRooms: teamId ? [`team:${teamId}`] : [],
+    });
+
+    const io = getIO();
+    if (io) {
+      const commentRooms = new Set([
+        "admins",
+        `user:${req.user._id}`,
+        ...recipients.map((rid) => `user:${rid}`),
+      ]);
+      if (teamId) commentRooms.add(`team:${teamId}`);
+      io.to(Array.from(commentRooms)).emit("task:comment", {
+        taskId: String(populated._id),
+        comments: populated.comments,
+      });
+    }
+
+    return res.status(201).json(populated);
   } catch (error) {
     return next(error);
   }
@@ -339,5 +484,6 @@ module.exports = {
   getTaskById,
   updateTask,
   deleteTask,
+  addTaskComment,
   taskScope,
 };

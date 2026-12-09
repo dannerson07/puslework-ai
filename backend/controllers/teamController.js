@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 const Team = require("../models/Team");
+const User = require("../models/User");
+const { getTeamParticipantIds, recordAndBroadcastActivity } = require("../services/activityService");
+const { getIO, syncUserRooms } = require("../services/socketService");
 
 const TEAM_POPULATE = "fullName email role isActive";
 
@@ -39,6 +42,18 @@ async function createTeam(req, res, next) {
   try {
     const team = await Team.create({ name, leaderId, memberIds });
     await team.populate("leaderId memberIds", TEAM_POPULATE);
+    const affectedIds = [team.leaderId?._id, ...team.memberIds.map((m) => m._id)].filter(Boolean);
+    await Promise.all(affectedIds.map((id) => syncUserRooms(id)));
+    const recipients = await getTeamParticipantIds(team, [], req.user._id);
+    await recordAndBroadcastActivity({
+      type: "team_created",
+      category: "team",
+      message: `${req.user.fullName} created team "${team.name}".`,
+      performedBy: req.user._id,
+      targetTeam: team._id,
+      recipientIds: recipients,
+      feedRooms: [`team:${team._id}`],
+    });
     return res.status(201).json(team);
   } catch (error) {
     return next(error);
@@ -149,11 +164,27 @@ async function updateTeam(req, res, next) {
     const team = await Team.findById(id);
     if (!team) return res.status(404).json({ error: "Team not found." });
 
+    const previousIds = [team.leaderId, ...team.memberIds].map(String);
     for (const field of fields) {
       team.set(field, body[field]);
     }
     await team.save();
     await team.populate("leaderId memberIds", TEAM_POPULATE);
+
+    const nextIds = [team.leaderId?._id, ...team.memberIds.map((m) => m._id)].filter(Boolean).map(String);
+    const allSyncIds = Array.from(new Set([...previousIds, ...nextIds]));
+    await Promise.all(allSyncIds.map((userId) => syncUserRooms(userId)));
+
+    const recipients = await getTeamParticipantIds(team, previousIds, req.user._id);
+    await recordAndBroadcastActivity({
+      type: "team_updated",
+      category: "team",
+      message: `${req.user.fullName} updated team "${team.name}".`,
+      performedBy: req.user._id,
+      targetTeam: team._id,
+      recipientIds: recipients,
+      feedRooms: [`team:${team._id}`],
+    });
     return res.json(team);
   } catch (error) {
     return next(error);
@@ -193,6 +224,20 @@ async function addTeamMember(req, res, next) {
     team.memberIds.push(employeeId);
     await team.save();
     await team.populate("leaderId memberIds", TEAM_POPULATE);
+    await syncUserRooms(employeeId);
+
+    const addedUser = team.memberIds.find((m) => m._id.equals(employeeId));
+    const recipients = await getTeamParticipantIds(team, [employeeId], req.user._id);
+    await recordAndBroadcastActivity({
+      type: "team_member_added",
+      category: "team",
+      message: `${req.user.fullName} added ${addedUser?.fullName ?? "a member"} to team "${team.name}".`,
+      performedBy: req.user._id,
+      targetUser: employeeId,
+      targetTeam: team._id,
+      recipientIds: recipients,
+      feedRooms: [`team:${team._id}`],
+    });
     return res.json(team);
   } catch (error) {
     return next(error);
@@ -217,6 +262,20 @@ async function removeTeamMember(req, res, next) {
 
     await team.save();
     await team.populate("leaderId memberIds", TEAM_POPULATE);
+    await syncUserRooms(memberId);
+
+    const removedUser = await User.findById(memberId).select("fullName");
+    const recipients = await getTeamParticipantIds(team, [memberId], req.user._id);
+    await recordAndBroadcastActivity({
+      type: "team_member_removed",
+      category: "team",
+      message: `${req.user.fullName} removed ${removedUser?.fullName ?? "a member"} from team "${team.name}".`,
+      performedBy: req.user._id,
+      targetUser: memberId,
+      targetTeam: team._id,
+      recipientIds: recipients,
+      feedRooms: [`team:${team._id}`],
+    });
     return res.json(team);
   } catch (error) {
     return next(error);
@@ -237,10 +296,16 @@ async function deleteTeam(req, res, next) {
       });
     }
 
-    const result = await Team.deleteOne({ _id: id });
-    if (result.deletedCount === 0) {
+    const deletedTeam = await Team.findByIdAndDelete(id).select("leaderId memberIds");
+    if (!deletedTeam) {
       return res.status(404).json({ error: "Team not found." });
     }
+    const io = getIO();
+    if (io) {
+      io.to(["admins", `team:${id}`]).emit("workspace:sync", { category: "team", targetTeamId: id });
+    }
+    const affectedIds = [deletedTeam.leaderId, ...(deletedTeam.memberIds || [])].filter(Boolean);
+    await Promise.all(affectedIds.map((uid) => syncUserRooms(uid)));
     return res.status(204).end();
   } catch (error) {
     return next(error);

@@ -3,6 +3,11 @@ const Project = require("../models/Project");
 const Team = require("../models/Team");
 const Task = require("../models/Task");
 const {
+  getProjectParticipantIds,
+  recordAndBroadcastActivity,
+} = require("../services/activityService");
+const { getIO } = require("../services/socketService");
+const {
   isPlainObject,
   escapeRegex,
   isValidIsoDate,
@@ -158,6 +163,17 @@ async function createProject(req, res, next) {
     await project.save();
     const populated = await populateProject(Project.findById(project._id));
     const [withProgress] = await attachProgress([populated]);
+    const recipients = await getProjectParticipantIds(populated, req.user._id);
+    await recordAndBroadcastActivity({
+      type: "project_created",
+      category: "project",
+      message: `${req.user.fullName} created project "${project.name}".`,
+      performedBy: req.user._id,
+      targetTeam: project.teamId,
+      targetProject: project._id,
+      recipientIds: recipients,
+      feedRooms: [`team:${project.teamId}`],
+    });
     return res.status(201).json(withProgress);
   } catch (error) {
     return next(error);
@@ -313,12 +329,33 @@ async function updateProject(req, res, next) {
       return res.status(404).json({ error: "Project not found." });
     }
 
+    const previousStatus = project.status;
+    const previousTeamId = project.teamId;
     for (const [field, value] of Object.entries(changes)) {
       project.set(field, value);
     }
     await project.save();
     const populated = await populateProject(Project.findById(project._id));
     const [withProgress] = await attachProgress([populated]);
+
+    const statusChanged = previousStatus !== project.status;
+    const recipients = await getProjectParticipantIds(populated, req.user._id);
+    const feedRooms = [`team:${project.teamId}`];
+    if (previousTeamId && !previousTeamId.equals(project.teamId)) {
+      feedRooms.push(`team:${previousTeamId}`);
+    }
+    await recordAndBroadcastActivity({
+      type: statusChanged ? "project_status_changed" : "project_updated",
+      category: "project",
+      message: statusChanged
+        ? `${req.user.fullName} changed project "${project.name}" status to ${project.status.replace("_", " ")}.`
+        : `${req.user.fullName} updated project "${project.name}".`,
+      performedBy: req.user._id,
+      targetTeam: project.teamId,
+      targetProject: project._id,
+      recipientIds: recipients,
+      feedRooms,
+    });
     return res.json(withProgress);
   } catch (error) {
     return next(error);
@@ -337,6 +374,13 @@ async function deleteProject(req, res, next) {
       return res.status(404).json({ error: "Project not found." });
     }
     await Task.updateMany({ projectId: id }, { $set: { projectId: null } });
+    const io = getIO();
+    if (io) {
+      io.to(["admins", `team:${project.teamId}`]).emit("workspace:sync", {
+        category: "project",
+        targetProjectId: id,
+      });
+    }
     return res.status(204).end();
   } catch (error) {
     return next(error);

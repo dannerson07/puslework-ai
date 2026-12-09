@@ -40,6 +40,27 @@ const taskSchema = new mongoose.Schema(
       default: "pending",
       required: true,
     },
+    comments: {
+      type: [
+        new mongoose.Schema(
+          {
+            authorId: {
+              type: mongoose.Schema.Types.ObjectId,
+              ref: "User",
+              required: true,
+            },
+            text: {
+              type: String,
+              required: [true, "Enter a comment."],
+              trim: true,
+              maxlength: [1000, "Keep comments within 1000 characters."],
+            },
+          },
+          { timestamps: { createdAt: true, updatedAt: false } }
+        ),
+      ],
+      default: [],
+    },
   },
   { timestamps: true }
 );

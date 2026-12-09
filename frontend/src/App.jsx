@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/api';
+import { connectSocket, disconnectSocket } from '@/lib/socket';
+import useSocketRefresh from '@/hooks/useSocketRefresh';
 import { Link, Navigate, NavLink, Outlet, Route, Routes } from 'react-router';
 import { buttonVariants } from '@/components/ui/button';
+import NotificationsBell from '@/components/NotificationsBell';
 import LandingPage from '@/pages/LandingPage';
 import AuthPage from '@/pages/AuthPage';
 import DashboardPage from '@/pages/DashboardPage';
@@ -51,6 +54,28 @@ export default function App() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    if (user?._id) {
+      connectSocket();
+    } else {
+      disconnectSocket();
+    }
+  }, [user?._id]);
+
+  useSocketRefresh(['admin'], (payload) => {
+    if (!user?._id) return;
+    const targetId = payload?.targetUser?._id ?? payload?.targetUser ?? payload?.targetUserId;
+    if (targetId && String(targetId) !== String(user._id)) return;
+    api.get('/auth/me')
+      .then(({ data }) => setUser(data))
+      .catch((error) => {
+        if ([401, 403].includes(error.response?.status)) {
+          disconnectSocket();
+          setUser(null);
+        }
+      });
+  });
+
   function startSession() {
     setSessionError(false);
     setSignOutError(false);
@@ -62,6 +87,7 @@ export default function App() {
     setSigningOut(true);
     setSignOutError(false);
     try {
+      disconnectSocket();
       await api.post('/auth/logout');
       setUser(null);
       setSessionError(false);
@@ -142,7 +168,12 @@ export default function App() {
               )}
             </div>
 
-            {signedIn ? signOutButton : (
+            {signedIn ? (
+              <div className="flex flex-wrap items-center gap-1">
+                <NotificationsBell user={user} />
+                {signOutButton}
+              </div>
+            ) : (
               <div className="flex flex-wrap items-center gap-1">
                 <NavLink to="/login" className={navLinkClass}>
                   Login

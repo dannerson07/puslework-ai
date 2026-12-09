@@ -12,6 +12,7 @@ function toFormTask(task) {
     priority: task.priority,
     dueDate: task.dueDate.slice(0, 10),
     status: task.status,
+    comments: task.comments ?? [],
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
   };
@@ -59,4 +60,9 @@ export async function listTaskPage(params, signal) {
     ...data,
     tasks: data.tasks.map(toFormTask),
   };
+}
+
+export async function addTaskComment(taskId, text) {
+  const { data } = await api.post(`/tasks/${taskId}/comments`, { text });
+  return toFormTask(data);
 }

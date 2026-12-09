@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import ActivityFeed from '@/components/ActivityFeed';
 import { getDashboard } from '@/services/dashboardService';
 
 const taskStatusLabels = {
@@ -52,6 +53,14 @@ export default function DashboardPage({ canCreate, user }) {
     setResult({ status: 'loading' });
     setRequestVersion((version) => version + 1);
   }
+
+  const silentRefresh = useCallback(() => {
+    getDashboard()
+      .then((freshData) => {
+        setResult({ status: 'ready', data: freshData });
+      })
+      .catch(() => {});
+  }, []);
 
   const data = result.data;
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -260,6 +269,8 @@ export default function DashboardPage({ canCreate, user }) {
               </CardContent>
             </Card>
           </div>
+
+          <ActivityFeed onLiveActivity={silentRefresh} />
         </div>
       )}
     </main>

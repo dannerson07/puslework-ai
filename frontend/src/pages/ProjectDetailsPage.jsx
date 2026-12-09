@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import useSocketRefresh from '@/hooks/useSocketRefresh';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -186,6 +187,22 @@ export default function ProjectDetailsPage({ user }) {
       .catch(() => {});
     return () => controller.abort();
   }, [canManage, user]);
+
+  const silentRefresh = useCallback(() => {
+    getProject(projectId)
+      .then((data) => {
+        setProject(data);
+        setStatus('ready');
+      })
+      .catch((error) => {
+        if (error.response?.status === 404) {
+          setProject(null);
+          setStatus('error');
+        }
+      });
+  }, [projectId]);
+
+  useSocketRefresh(['project', 'task', 'team'], silentRefresh);
 
   async function handleDelete() {
     if (deleting || !window.confirm(`Delete project "${project.name}"?`)) return;
