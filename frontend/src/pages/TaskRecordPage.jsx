@@ -4,6 +4,7 @@ import TaskForm from '@/components/TaskForm';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { deleteTask, getTask, updateTask } from '@/services/taskService';
+import TaskSummarizer from '@/components/TaskSummarizer';
 
 const statusLabels = {
   pending: 'Pending',
@@ -132,6 +133,7 @@ export default function TaskRecordPage({ mode = 'details', role }) {
         <CardContent className="px-6">
           <h1 className="wrap-break-word text-3xl font-semibold tracking-tight">{task.title}</h1>
           <p className="mt-4 whitespace-pre-wrap wrap-break-word text-sm leading-6">{task.description}</p>
+          <TaskSummarizer key={task.id} description={task.description} />
           <dl className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
             <div>
               <dt className="text-sm text-muted-foreground">Assigned employee</dt>

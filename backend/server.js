@@ -8,6 +8,7 @@ const userRoutes = require("./routes/userRoutes");
 const errorHandler = require("./middleware/errorHandler");
 const taskRoutes = require("./routes/taskRoutes");
 const authRoutes = require("./routes/authRoutes");
+const aiRoutes = require("./routes/aiRoutes");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -29,6 +30,7 @@ app.use(["/api/users", "/users"], userRoutes);
 app.use(["/api/tasks", "/tasks"], taskRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/auth", authRoutes);
+app.use("/api/ai", aiRoutes);
 app.use(errorHandler);
 
 async function startServer() {
