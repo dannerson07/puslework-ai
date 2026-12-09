@@ -1,5 +1,10 @@
 import api from '../lib/api';
 
+export async function setUserActivation(id, isActive) {
+  const { data } = await api.put(`/users/${id}/activation`, { isActive });
+  return data;
+}
+
 export async function promoteEmployee(id, role) {
   const { data } = await api.put(`/users/${id}/role`, { role });
   return data;
@@ -14,8 +19,9 @@ export async function updateUser(id, { fullName, email }) {
   return data;
 }
 
-export async function createUser({ fullName, email, password }) {
-  const { data } = await api.post('/users', { fullName, email, password });
+export async function createUser({ fullName, email, password, role }) {
+  const payload = role ? { fullName, email, password, role } : { fullName, email, password };
+  const { data } = await api.post('/users', payload);
   return data;
 }
 
@@ -26,5 +32,10 @@ export async function listAssignees(signal) {
 
 export async function listUsers(signal) {
   const { data } = await api.get('/users', { signal });
+  return data;
+}
+
+export async function listUserPage(params, signal) {
+  const { data } = await api.get('/users', { params, signal });
   return data;
 }

@@ -32,6 +32,11 @@ const userSchema = new mongoose.Schema(
       default: "employee",
       required: true,
     },
+    isActive: {
+      type: Boolean,
+      default: true,
+      required: true,
+    },
     profileImage: {
       type: new mongoose.Schema(
         {

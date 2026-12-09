@@ -1,117 +1,241 @@
 const mongoose = require("mongoose");
 const Task = require("../models/Task");
 const User = require("../models/User");
+const Project = require("../models/Project");
+const Team = require("../models/Team");
+const {
+  isPlainObject,
+  escapeRegex,
+  isValidIsoDate,
+  parseIsoDate,
+  parsePagination,
+} = require("../utils/queryHelpers");
 
 const taskFields = [
-    "title",
-    "description",
-    "assignedEmployeeId",
-    "priority",
-    "dueDate",
-    "status",
+  "title",
+  "description",
+  "projectId",
+  "assignedEmployeeId",
+  "priority",
+  "dueDate",
+  "status",
 ];
 
-function taskScope(user) {
-    if (user.role === "admin") return {};
-    if (user.role === "manager") {
-        return { $or: [{ createdBy: user._id }, { assignedEmployeeId: user._id }] };
-    }
-    return { assignedEmployeeId: user._id };
+const VALID_PRIORITIES = ["low", "medium", "high"];
+const VALID_STATUSES = ["pending", "in_progress", "in_review", "completed"];
+
+async function taskScope(user) {
+  if (user.role === "admin") return {};
+  if (user.role === "manager") {
+    const managedProjects = await Project.find({
+      $or: [{ managerId: user._id }, { createdBy: user._id }],
+    }).select("_id");
+    const projectIds = managedProjects.map((p) => p._id);
+    return {
+      $or: [
+        { createdBy: user._id },
+        { assignedEmployeeId: user._id },
+        ...(projectIds.length ? [{ projectId: { $in: projectIds } }] : []),
+      ],
+    };
+  }
+  return { assignedEmployeeId: user._id };
 }
 
-function eligibleAssignee(user, id) {
-    const filter = { _id: id };
-    if (user.role === "manager" && !user._id.equals(id)) filter.role = "employee";
-    return User.exists(filter);
+function populateTask(query) {
+  return query
+    .populate("assignedEmployeeId", "fullName email role")
+    .populate("projectId", "name status teamId");
 }
 
-function isValidDueDate(value) {
-    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-        return false;
+async function validateProjectAndAssignee(user, projectId, assignedEmployeeId) {
+  const activeAssignee = await User.findOne({
+    _id: assignedEmployeeId,
+    isActive: { $ne: false },
+  }).select("_id role");
+  if (!activeAssignee) {
+    return { status: 404, error: "Assigned user not found or inactive." };
+  }
+
+  if (projectId) {
+    const project = await Project.findById(projectId).select("managerId createdBy teamId");
+    if (!project) {
+      return { status: 404, error: "Project not found." };
+    }
+    const canManageProject =
+      user.role === "admin" ||
+      project.managerId.equals(user._id) ||
+      (project.createdBy && project.createdBy.equals(user._id));
+    if (!canManageProject) {
+      return { status: 403, error: "You can only assign tasks in projects you manage." };
     }
 
-    const date = new Date(`${value}T00:00:00.000Z`);
-    return (
-        !Number.isNaN(date.getTime()) &&
-        date.toISOString().slice(0, 10) === value
-    );
+    const team = await Team.findById(project.teamId).select("leaderId memberIds");
+    const inTeam =
+      team &&
+      (team.leaderId.equals(assignedEmployeeId) ||
+        team.memberIds.some((id) => id.equals(assignedEmployeeId)));
+    const isProjectManager = project.managerId.equals(assignedEmployeeId);
+
+    if (!inTeam && !isProjectManager) {
+      return {
+        status: 400,
+        error: "Assigned user must belong to the project's team or be its project manager.",
+      };
+    }
+    return { ok: true };
+  }
+
+  if (user.role === "manager" && !user._id.equals(assignedEmployeeId) && activeAssignee.role !== "employee") {
+    return { status: 404, error: "Assigned user not found." };
+  }
+  return { ok: true };
 }
 
 async function createTask(req, res, next) {
-    const body = req.body;
+  const body = req.body;
+  if (!isPlainObject(body)) {
+    return res.status(400).json({ error: "Send a JSON object." });
+  }
 
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
-        return res.status(400).json({ error: "Send a JSON object." });
+  for (const [field, value] of Object.entries(body)) {
+    if (!taskFields.includes(field)) {
+      return res.status(400).json({ error: "Unknown task field." });
+    }
+    if (field === "projectId" && value === null) continue;
+    if (typeof value !== "string") {
+      return res.status(400).json({ error: `${field} must be text.` });
+    }
+  }
+
+  if (!mongoose.isObjectIdOrHexString(body.assignedEmployeeId)) {
+    return res.status(400).json({ error: "Provide a valid assigned user ID." });
+  }
+
+  const rawProjectId = typeof body.projectId === "string" ? body.projectId.trim() : "";
+  if (rawProjectId && !mongoose.isObjectIdOrHexString(rawProjectId)) {
+    return res.status(400).json({ error: "Provide a valid project ID." });
+  }
+
+  if (!isValidIsoDate(body.dueDate)) {
+    return res.status(400).json({ error: "Provide a valid date in YYYY-MM-DD format." });
+  }
+
+  const dueDate = parseIsoDate(body.dueDate);
+  const projectId = rawProjectId || null;
+
+  try {
+    const task = new Task({
+      ...body,
+      projectId,
+      dueDate,
+      createdBy: req.user._id,
+    });
+    await task.validate();
+
+    const check = await validateProjectAndAssignee(req.user, projectId, task.assignedEmployeeId);
+    if (!check.ok) {
+      return res.status(check.status).json({ error: check.error });
     }
 
-    for (const [field, value] of Object.entries(body)) {
-        if (!taskFields.includes(field)) {
-            return res.status(400).json({ error: "Unknown task field." });
-        }
-
-        if (typeof value !== "string") {
-            return res.status(400).json({ error: `${field} must be text.` });
-        }
-    }
-
-    if (!mongoose.isObjectIdOrHexString(body.assignedEmployeeId)) {
-        return res.status(400).json({
-            error: "Provide a valid assigned user ID.",
-        });
-    }
-
-    if (!isValidDueDate(body.dueDate)) {
-        return res.status(400).json({ error: "Provide a valid date in YYYY-MM-DD format." });
-    }
-
-    const dueDate = new Date(`${body.dueDate}T00:00:00.000Z`);
-
-    try {
-        const task = new Task({ ...body, dueDate, createdBy: req.user._id });
-        await task.validate();
-
-        const assignee = await eligibleAssignee(req.user, task.assignedEmployeeId);
-        if (!assignee) {
-            return res.status(404).json({ error: "Assigned user not found." });
-        }
-
-        await task.save();
-        return res.status(201).json(task);
-    } catch (error) {
-        return next(error);
-    }
+    await task.save();
+    const populated = await populateTask(Task.findById(task._id));
+    return res.status(201).json(populated);
+  } catch (error) {
+    return next(error);
+  }
 }
 
 async function listTasks(req, res, next) {
-    try {
-        const tasks = await Task.find(taskScope(req.user))
-            .populate("assignedEmployeeId", "fullName");
+  const params = req.query;
+  const keys = Object.keys(params);
+  const allowed = ["search", "status", "priority", "projectId", "assignedEmployeeId", "page", "limit"];
+  if (keys.some((key) => !allowed.includes(key) || typeof params[key] !== "string")) {
+    return res.status(400).json({ error: "Use each supported task query parameter only once." });
+  }
 
-        return res.status(200).json(tasks);
-    } catch (error) {
-        return next(error);
+  const {
+    search = "",
+    status = "",
+    priority = "",
+    projectId = "",
+    assignedEmployeeId = "",
+    page = "1",
+    limit = "10",
+  } = params;
+
+  const term = search.trim();
+  if (term.length > 100) {
+    return res.status(400).json({ error: "Keep search within 100 characters." });
+  }
+  if (status && !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ error: "Choose pending, in_progress, in_review, or completed." });
+  }
+  if (priority && !VALID_PRIORITIES.includes(priority)) {
+    return res.status(400).json({ error: "Choose low, medium, or high." });
+  }
+  if (projectId && !mongoose.isObjectIdOrHexString(projectId)) {
+    return res.status(400).json({ error: "Invalid project filter ID." });
+  }
+  if (assignedEmployeeId && !mongoose.isObjectIdOrHexString(assignedEmployeeId)) {
+    return res.status(400).json({ error: "Invalid assignee filter ID." });
+  }
+
+  const pagination = parsePagination(page, limit);
+  if (!pagination) {
+    return res.status(400).json({ error: "Use a positive page number and a limit from 1 to 100." });
+  }
+
+  try {
+    const scope = await taskScope(req.user);
+    const clauses = [scope];
+    if (status) clauses.push({ status });
+    if (priority) clauses.push({ priority });
+    if (projectId) clauses.push({ projectId });
+    if (assignedEmployeeId) clauses.push({ assignedEmployeeId });
+    if (term) {
+      const regex = new RegExp(escapeRegex(term), "i");
+      clauses.push({ $or: [{ title: regex }, { description: regex }] });
     }
+    const filter = clauses.length === 1 ? clauses[0] : { $and: clauses };
+
+    const query = populateTask(Task.find(filter).sort({ dueDate: 1, _id: -1 }));
+    if (!keys.length) {
+      return res.status(200).json(await query);
+    }
+
+    const [tasks, total] = await Promise.all([
+      query.skip(pagination.offset).limit(pagination.pageSize),
+      Task.countDocuments(filter),
+    ]);
+    return res.status(200).json({
+      tasks,
+      page: pagination.pageNumber,
+      limit: pagination.pageSize,
+      total,
+      totalPages: Math.ceil(total / pagination.pageSize),
+    });
+  } catch (error) {
+    return next(error);
+  }
 }
 
 async function getTaskById(req, res, next) {
-    const { id } = req.params;
+  const { id } = req.params;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid task ID." });
+  }
 
-    if (!mongoose.isObjectIdOrHexString(id)) {
-        return res.status(400).json({ error: "Invalid task ID." });
+  try {
+    const scope = await taskScope(req.user);
+    const task = await populateTask(Task.findOne({ $and: [{ _id: id }, scope] }));
+    if (!task) {
+      return res.status(404).json({ error: "Task not found." });
     }
-
-    try {
-        const task = await Task.findOne({ _id: id, ...taskScope(req.user) })
-            .populate("assignedEmployeeId", "fullName");
-
-        if (!task) {
-            return res.status(404).json({ error: "Task not found." });
-        }
-
-        return res.status(200).json(task);
-    } catch (error) {
-        return next(error);
-    }
+    return res.status(200).json(task);
+  } catch (error) {
+    return next(error);
+  }
 }
 
 async function updateTask(req, res, next) {
@@ -121,8 +245,7 @@ async function updateTask(req, res, next) {
   if (!mongoose.isObjectIdOrHexString(id)) {
     return res.status(400).json({ error: "Invalid task ID." });
   }
-
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
+  if (!isPlainObject(body)) {
     return res.status(400).json({ error: "Send a JSON object." });
   }
 
@@ -130,7 +253,6 @@ async function updateTask(req, res, next) {
   if (req.user.role === "employee" && fields.some((field) => field !== "status")) {
     return res.status(403).json({ error: "Employees can only change task status." });
   }
-
   if (fields.length === 0) {
     return res.status(400).json({ error: "Provide at least one field to update." });
   }
@@ -139,44 +261,55 @@ async function updateTask(req, res, next) {
     if (!taskFields.includes(field)) {
       return res.status(400).json({ error: "Unknown task field." });
     }
-
+    if (field === "projectId" && body[field] === null) continue;
     if (typeof body[field] !== "string") {
       return res.status(400).json({ error: `${field} must be text.` });
     }
   }
 
   const changes = { ...body };
-
   if (Object.hasOwn(changes, "dueDate")) {
-    if (!isValidDueDate(changes.dueDate)) {
+    if (!isValidIsoDate(changes.dueDate)) {
       return res.status(400).json({ error: "Provide a valid date in YYYY-MM-DD format." });
     }
-    changes.dueDate = new Date(`${changes.dueDate}T00:00:00.000Z`);
+    changes.dueDate = parseIsoDate(changes.dueDate);
+  }
+  if (Object.hasOwn(changes, "projectId")) {
+    const rawProjectId = typeof changes.projectId === "string" ? changes.projectId.trim() : "";
+    if (rawProjectId && !mongoose.isObjectIdOrHexString(rawProjectId)) {
+      return res.status(400).json({ error: "Provide a valid project ID." });
+    }
+    changes.projectId = rawProjectId || null;
+  }
+  if (Object.hasOwn(changes, "assignedEmployeeId") && !mongoose.isObjectIdOrHexString(changes.assignedEmployeeId)) {
+    return res.status(400).json({ error: "Provide a valid assigned user ID." });
   }
 
   try {
-    if (Object.hasOwn(changes, "assignedEmployeeId")) {
-      if (!mongoose.isObjectIdOrHexString(changes.assignedEmployeeId)) {
-        return res.status(400).json({ error: "Provide a valid assigned user ID." });
-      }
-
-      const assignee = await eligibleAssignee(req.user, changes.assignedEmployeeId);
-      if (!assignee) {
-        return res.status(404).json({ error: "Assigned user not found." });
-      }
-    }
-
-    const task = await Task.findOneAndUpdate(
-      { _id: id, ...taskScope(req.user) },
-      { $set: changes },
-      { new: true, runValidators: true }
-    ).populate("assignedEmployeeId", "fullName");
-
-    if (!task) {
+    const scope = await taskScope(req.user);
+    const existing = await Task.findOne({ $and: [{ _id: id }, scope] });
+    if (!existing) {
       return res.status(404).json({ error: "Task not found." });
     }
 
-    return res.status(200).json(task);
+    if (req.user.role !== "employee" && (Object.hasOwn(changes, "projectId") || Object.hasOwn(changes, "assignedEmployeeId"))) {
+      const nextProjectId = Object.hasOwn(changes, "projectId") ? changes.projectId : existing.projectId;
+      const nextAssigneeId = Object.hasOwn(changes, "assignedEmployeeId")
+        ? changes.assignedEmployeeId
+        : existing.assignedEmployeeId;
+      const check = await validateProjectAndAssignee(req.user, nextProjectId, nextAssigneeId);
+      if (!check.ok) {
+        return res.status(check.status).json({ error: check.error });
+      }
+    }
+
+    for (const [field, value] of Object.entries(changes)) {
+      existing.set(field, value);
+    }
+    await existing.save();
+
+    const populated = await populateTask(Task.findById(existing._id));
+    return res.status(200).json(populated);
   } catch (error) {
     return next(error);
   }
@@ -184,22 +317,27 @@ async function updateTask(req, res, next) {
 
 async function deleteTask(req, res, next) {
   const { id } = req.params;
-
   if (!mongoose.isObjectIdOrHexString(id)) {
     return res.status(400).json({ error: "Invalid task ID." });
   }
 
   try {
-    const result = await Task.deleteOne({ _id: id });
-
+    const scope = await taskScope(req.user);
+    const result = await Task.deleteOne({ $and: [{ _id: id }, scope] });
     if (result.deletedCount === 0) {
       return res.status(404).json({ error: "Task not found." });
     }
-
     return res.status(204).end();
   } catch (error) {
     return next(error);
   }
 }
 
-module.exports = { createTask, listTasks, getTaskById, updateTask, deleteTask };
+module.exports = {
+  createTask,
+  listTasks,
+  getTaskById,
+  updateTask,
+  deleteTask,
+  taskScope,
+};

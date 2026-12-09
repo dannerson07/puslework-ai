@@ -31,6 +31,14 @@ function errorHandler(error, req, res, next) {
     return res.status(400).json({ error: "Validation failed.", fields });
   }
 
+  if (error.name === "CastError") {
+    return res.status(400).json({ error: "Invalid resource ID." });
+  }
+
+  if (error.name === "VersionError") {
+    return res.status(409).json({ error: "This record was updated elsewhere. Refresh and try again." });
+  }
+
   if (error.code === 11000 && error.keyPattern?.email) {
     return res.status(409).json({ error: "That email is already registered." });
   }

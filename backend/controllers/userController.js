@@ -1,4 +1,6 @@
 const User = require("../models/User");
+const Team = require("../models/Team");
+const Project = require("../models/Project");
 const mongoose = require("mongoose");
 
 async function createUser(req, res, next) {
@@ -8,27 +10,41 @@ async function createUser(req, res, next) {
     return res.status(400).json({ error: "Send a JSON object." });
   }
 
-  const allowedFields = ["fullName", "email", "password"];
+  const isAdminRequest = req.user?.role === "admin";
+  const allowedFields = isAdminRequest
+    ? ["fullName", "email", "password", "role"]
+    : ["fullName", "email", "password"];
   const hasUnknownField = Object.keys(body).some(
     (field) => !allowedFields.includes(field)
   );
 
   if (hasUnknownField) {
     return res.status(400).json({
-      error: "Only fullName, email, and password are allowed.",
+      error: isAdminRequest
+        ? "Only fullName, email, password, and role are allowed."
+        : "Only fullName, email, and password are allowed.",
     });
   }
 
-  const { fullName, email, password } = body;
+  const { fullName, email, password, role } = body;
 
-  if (allowedFields.some((field) => typeof body[field] !== "string")) {
+  if (["fullName", "email", "password"].some((field) => typeof body[field] !== "string")) {
     return res.status(400).json({
       error: "Full name, email, and password are required and must be text.",
     });
   }
 
+  if (role !== undefined && (typeof role !== "string" || !["employee", "manager", "admin"].includes(role))) {
+    return res.status(400).json({ error: "Choose employee, manager, or admin." });
+  }
+
   try {
-    const user = await User.create({ fullName, email, password });
+    const user = await User.create({
+      fullName,
+      email,
+      password,
+      ...(isAdminRequest && role ? { role } : {}),
+    });
     return res.status(201).json(user);
   } catch (error) {
     return next(error);
@@ -36,9 +52,45 @@ async function createUser(req, res, next) {
 }
 
 async function listUsers(req, res, next) {
+  const params = req.query;
+  const keys = Object.keys(params);
+  const allowed = ["search", "role", "status", "page", "limit"];
+  if (keys.some(key => !allowed.includes(key) || typeof params[key] !== "string")) {
+    return res.status(400).json({ error: "Use each supported directory parameter only once." });
+  }
+  const { search = "", role = "", status = "", page = "1", limit = "10" } = params;
+  const term = search.trim();
+  if (term.length > 100) return res.status(400).json({ error: "Keep search within 100 characters." });
+  if (role && !["admin", "manager", "employee"].includes(role)) {
+    return res.status(400).json({ error: "Choose admin, manager, or employee." });
+  }
+  if (status && !["active", "inactive"].includes(status)) {
+    return res.status(400).json({ error: "Choose active or inactive." });
+  }
+  const pageNumber = Number(page);
+  const pageSize = Number(limit);
+  const offset = (pageNumber - 1) * pageSize;
+  if (!/^[1-9]\d*$/.test(page) || !/^[1-9]\d*$/.test(limit) ||
+      !Number.isSafeInteger(pageNumber) || !Number.isSafeInteger(offset) || pageSize > 100) {
+    return res.status(400).json({ error: "Use a positive page number and a limit from 1 to 100." });
+  }
+
+  const filter = { _id: { $ne: req.user._id } };
+  if (role) filter.role = role;
+  if (status === "active") filter.isActive = { $ne: false };
+  if (status === "inactive") filter.isActive = false;
+  if (term) {
+    const match = new RegExp(RegExp.escape(term), "i");
+    filter.$or = [{ fullName: match }, { email: match }];
+  }
   try {
-    const users = await User.find({});
-    return res.status(200).json(users);
+    const query = User.find(filter).sort({ fullName: 1, _id: 1 });
+    if (!keys.length) return res.json(await query);
+    const [users, total] = await Promise.all([
+      query.skip(offset).limit(pageSize),
+      User.countDocuments(filter),
+    ]);
+    return res.json({ users, page: pageNumber, limit: pageSize, total, totalPages: Math.ceil(total / pageSize) });
   } catch (error) {
     return next(error);
   }
@@ -120,11 +172,25 @@ async function deleteUser(req, res, next) {
   }
 
   try {
+    if (req.user.role === "admin" && req.user._id.equals(id)) {
+      return res.status(403).json({ error: "You cannot delete your own Admin account." });
+    }
+    const [leadsTeam, managesProject] = await Promise.all([
+      Team.exists({ leaderId: id }),
+      Project.exists({ managerId: id }),
+    ]);
+    if (leadsTeam || managesProject) {
+      return res.status(409).json({
+        error: "Reassign teams led or projects managed by this user before deleting their account.",
+      });
+    }
+
     const result = await User.deleteOne({ _id: id });
     if (result.deletedCount === 0) {
       return res.status(404).json({ error: "User not found." });
     }
 
+    await Team.updateMany({ memberIds: id }, { $pull: { memberIds: id } });
     return res.status(204).end();
   } catch (error) {
     return next(error);
@@ -137,23 +203,52 @@ async function promoteEmployee(req, res, next) {
     return res.status(400).json({ error: "Invalid user ID." });
   }
   const role = req.body?.role;
-  if (!["manager", "admin"].includes(role) || Object.keys(req.body).length !== 1) {
-    return res.status(400).json({ error: "Choose Manager or Admin as the new role." });
+  if (!["employee", "manager", "admin"].includes(role) || Object.keys(req.body).length !== 1) {
+    return res.status(400).json({ error: "Choose Employee, Manager, or Admin as the role." });
   }
   try {
-    const user = await User.findOneAndUpdate(
-      { _id: id, role: "employee" },
+    if (req.user._id.equals(id)) {
+      return res.status(403).json({ error: "You cannot change your own Admin role." });
+    }
+    const user = await User.findByIdAndUpdate(
+      id,
       { $set: { role } },
       { returnDocument: "after", runValidators: true }
     );
-    if (user) return res.json(user);
-    if (!(await User.exists({ _id: id }))) {
+    if (!user) {
       return res.status(404).json({ error: "User not found." });
     }
-    return res.status(409).json({ error: "This user is no longer an Employee. Refresh the list." });
+    return res.json(user);
   } catch (error) {
     return next(error);
   }
 }
 
-module.exports = { createUser, listUsers, getUserById, updateUser, deleteUser, promoteEmployee };
+async function setUserActivation(req, res, next) {
+  const { id } = req.params;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid user ID." });
+  }
+
+  const body = req.body;
+  if (typeof body?.isActive !== "boolean" || Object.keys(body).length !== 1) {
+    return res.status(400).json({ error: "Send only isActive with a value of true or false." });
+  }
+
+  try {
+    if (!body.isActive && req.user._id.equals(id)) {
+      return res.status(403).json({ error: "You cannot deactivate your own Admin account." });
+    }
+    const user = await User.findByIdAndUpdate(
+      id,
+      { $set: { isActive: body.isActive } },
+      { returnDocument: "after", runValidators: true }
+    );
+    if (!user) return res.status(404).json({ error: "User not found." });
+    return res.json(user);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { createUser, listUsers, getUserById, updateUser, deleteUser, promoteEmployee, setUserActivation };

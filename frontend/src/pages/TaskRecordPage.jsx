@@ -9,6 +9,7 @@ import TaskSummarizer from '@/components/TaskSummarizer';
 const statusLabels = {
   pending: 'Pending',
   in_progress: 'In Progress',
+  in_review: 'In Review',
   completed: 'Completed',
 };
 
@@ -151,12 +152,22 @@ export default function TaskRecordPage({ mode = 'details', role }) {
               <dt className="text-sm text-muted-foreground">Status</dt>
               <dd className="mt-1 font-medium">{statusLabels[task.status] ?? task.status}</dd>
             </div>
+            {task.projectName && (
+              <div className="sm:col-span-2">
+                <dt className="text-sm text-muted-foreground">Project</dt>
+                <dd className="mt-1 font-medium">
+                  <Link to={`/projects/${task.projectId}`} className="underline underline-offset-4">
+                    {task.projectName}
+                  </Link>
+                </dd>
+              </div>
+            )}
           </dl>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to={`${detailsPath}/edit`} className={buttonVariants({ className: 'h-11 px-5' })}>
               Edit task
             </Link>
-            {role === 'admin' && <button
+            {['admin', 'manager'].includes(role) && <button
               type="button"
               onClick={handleDelete}
               disabled={isDeleting}

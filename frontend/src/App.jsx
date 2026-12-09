@@ -6,6 +6,10 @@ import LandingPage from '@/pages/LandingPage';
 import AuthPage from '@/pages/AuthPage';
 import DashboardPage from '@/pages/DashboardPage';
 import UsersPage from '@/pages/UsersPage';
+import TeamsPage from '@/pages/TeamsPage';
+import TeamDetailsPage from '@/pages/TeamDetailsPage';
+import ProjectsPage from '@/pages/ProjectsPage';
+import ProjectDetailsPage from '@/pages/ProjectDetailsPage';
 import ProfilePage from '@/pages/ProfilePage';
 import NewTaskPage from '@/pages/NewTaskPage';
 import TasksPage from '@/pages/TasksPage';
@@ -121,9 +125,15 @@ export default function App() {
                   {isAdmin && <NavLink to="/users" end className={navLinkClass}>
                     Users
                   </NavLink>}
+                  <NavLink to="/teams" className={navLinkClass}>
+                    Teams
+                  </NavLink>
+                  <NavLink to="/projects" className={navLinkClass}>
+                    Projects
+                  </NavLink>
                   <NavLink to="/profile" className={navLinkClass}>My profile</NavLink>
                   <NavLink to="/tasks" end className={navLinkClass}>
-                    My Tasks
+                    Tasks
                   </NavLink>
                   {canCreate && <NavLink to="/tasks/new" className={navLinkClass}>
                     New Task
@@ -168,10 +178,14 @@ export default function App() {
           )}
         />
         <Route element={<RequireSignIn signedIn={signedIn} />}>
-          <Route path="dashboard" element={<DashboardPage canCreate={canCreate} />} />
-          <Route path="users" element={isAdmin ? <UsersPage /> : <Navigate to="/tasks" replace />} />
-          <Route path="profile" element={<ProfilePage user={user} onImageChange={(profileImage) =>
-            setUser((current) => current?._id === user._id ? { ...current, profileImage } : current)
+          <Route path="dashboard" element={<DashboardPage canCreate={canCreate} user={user} />} />
+          <Route path="users" element={isAdmin ? <UsersPage /> : <Navigate to="/dashboard" replace />} />
+          <Route path="teams" element={<TeamsPage role={user?.role} />} />
+          <Route path="teams/:teamId" element={<TeamDetailsPage role={user?.role} />} />
+          <Route path="projects" element={<ProjectsPage user={user} />} />
+          <Route path="projects/:projectId" element={<ProjectDetailsPage user={user} />} />
+          <Route path="profile" element={<ProfilePage user={user} onProfileChange={(changes) =>
+            setUser((current) => current?._id === user._id ? { ...current, ...changes } : current)
           } />} />
           <Route path="tasks" element={<TasksPage canCreate={canCreate} />} />
           <Route path="tasks/new" element={canCreate ? <NewTaskPage /> : <Navigate to="/tasks" replace />} />

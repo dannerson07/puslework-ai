@@ -22,10 +22,18 @@ async function requireAuth(req, res, next) {
   }
 
   try {
-    const user = await User.findById(claims.sub).select("_id fullName email role profileImage");
+    const user = await User.findById(claims.sub).select(
+      "_id fullName email role profileImage isActive"
+    );
 
     if (!user) {
       return res.status(401).json({ error: "Account no longer exists." });
+    }
+
+    if (user.isActive === false) {
+      return res.status(403).json({
+        error: "Your account is deactivated. Contact an administrator.",
+      });
     }
 
     req.user = user;

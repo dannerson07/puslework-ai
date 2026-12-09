@@ -25,6 +25,12 @@ async function login(req, res, next) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
+    if (user.isActive === false) {
+      return res.status(403).json({
+        error: "Your account is deactivated. Contact an administrator.",
+      });
+    }
+
     const token = signAccessToken(user.id);
 
     setAuthCookie(res, token);

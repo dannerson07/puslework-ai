@@ -5,6 +5,7 @@ const {
   getUserById,
   updateUser,
   promoteEmployee,
+  setUserActivation,
   deleteUser,
 } = require("../controllers/userController");
 const requireAuth = require("../middleware/requireAuth");
@@ -33,13 +34,21 @@ router.delete("/me/profile-image", requireAuth, deleteProfileImage);
 
 router.get("/", requireAuth, allowRoles("admin"), listUsers);
 router.post("/", requireAuth, allowRoles("admin"), createUser);
-router.get("/assignees", requireAuth, allowRoles("admin", "manager"), async (req, res) => {
-  const filter = req.user.role === "admin" ? {} : { $or: [{ role: "employee" }, { _id: req.user._id }] };
-  res.json(await User.find(filter).select("fullName"));
+router.get("/assignees", requireAuth, allowRoles("admin", "manager"), async (req, res, next) => {
+  try {
+    const filter =
+      req.user.role === "admin"
+        ? { isActive: { $ne: false } }
+        : { isActive: { $ne: false }, $or: [{ role: "employee" }, { _id: req.user._id }] };
+    res.json(await User.find(filter).select("fullName email role").sort({ fullName: 1 }));
+  } catch (error) {
+    next(error);
+  }
 });
 router.get("/:id", requireAuth, requireOwnAccount, getUserById);
 router.put("/:id", requireAuth, requireOwnAccount, updateUser);
 router.put("/:id/role", requireAuth, allowRoles("admin"), promoteEmployee);
+router.put("/:id/activation", requireAuth, allowRoles("admin"), setUserActivation);
 router.delete("/:id", requireAuth, requireOwnAccount, deleteUser);
 
 module.exports = router;

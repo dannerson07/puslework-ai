@@ -6,6 +6,8 @@ function toFormTask(task) {
     title: task.title,
     assigneeName: task.assignedEmployeeId?.fullName,
     description: task.description,
+    projectId: task.projectId?._id ?? task.projectId ?? '',
+    projectName: task.projectId?.name ?? '',
     assignedEmployeeId: task.assignedEmployeeId?._id ?? task.assignedEmployeeId ?? '',
     priority: task.priority,
     dueDate: task.dueDate.slice(0, 10),
@@ -16,7 +18,8 @@ function toFormTask(task) {
 }
 
 export async function createTask(values) {
-  const { data } = await api.post('/tasks', values);
+  const payload = { ...values, projectId: values.projectId || null };
+  const { data } = await api.post('/tasks', payload);
   return toFormTask(data);
 }
 
@@ -34,7 +37,10 @@ export async function getTask(taskId) {
 }
 
 export async function updateTask(taskId, values) {
-  const { data } = await api.put(`/tasks/${taskId}`, values);
+  const payload = Object.hasOwn(values, 'projectId')
+    ? { ...values, projectId: values.projectId || null }
+    : values;
+  const { data } = await api.put(`/tasks/${taskId}`, payload);
   return toFormTask(data);
 }
 
@@ -45,4 +51,12 @@ export async function deleteTask(taskId) {
 export async function listTasks(signal) {
   const { data } = await api.get('/tasks', { signal });
   return data.map(toFormTask);
+}
+
+export async function listTaskPage(params, signal) {
+  const { data } = await api.get('/tasks', { params, signal });
+  return {
+    ...data,
+    tasks: data.tasks.map(toFormTask),
+  };
 }

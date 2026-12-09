@@ -16,6 +16,6 @@ router.post("/", allowRoles("admin", "manager"), createTask);
 router.get("/", listTasks);
 router.get("/:id", getTaskById);
 router.put("/:id", updateTask);
-router.delete("/:id", allowRoles("admin"), deleteTask);
+router.delete("/:id", allowRoles("admin", "manager"), deleteTask);
 
 module.exports = router;

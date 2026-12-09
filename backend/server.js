@@ -9,6 +9,10 @@ const errorHandler = require("./middleware/errorHandler");
 const taskRoutes = require("./routes/taskRoutes");
 const authRoutes = require("./routes/authRoutes");
 const aiRoutes = require("./routes/aiRoutes");
+const teamRoutes = require("./routes/teamRoutes");
+const projectRoutes = require("./routes/projectRoutes");
+const dashboardRoutes = require("./routes/dashboardRoutes");
+const { apiRateLimiter } = require("./middleware/rateLimiters");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -25,12 +29,16 @@ app.get("/api/health", (req, res) => {
   });
 });
 
+app.use("/api", apiRateLimiter);
 app.use("/api/employees", require("./middleware/requireAuth"), require("./middleware/allowRoles")("admin"), employeeRoutes);
 app.use(["/api/users", "/users"], userRoutes);
 app.use(["/api/tasks", "/tasks"], taskRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/auth", authRoutes);
 app.use("/api/ai", aiRoutes);
+app.use("/api/teams", teamRoutes);
+app.use("/api/projects", projectRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 app.use(errorHandler);
 
 async function startServer() {

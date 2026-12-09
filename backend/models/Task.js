@@ -3,6 +3,11 @@ const mongoose = require("mongoose");
 const taskSchema = new mongoose.Schema(
   {
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    projectId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Project",
+      default: null,
+    },
     title: {
       type: String,
       required: [true, "Enter a task title."],
@@ -31,7 +36,7 @@ const taskSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "in_progress", "completed"],
+      enum: ["pending", "in_progress", "in_review", "completed"],
       default: "pending",
       required: true,
     },
