@@ -1,6 +1,5 @@
 const mongoose = require("mongoose");
 const dns = require("node:dns");
-const logger = require("./logger");
 
 async function connectDB() {
   if (!process.env.MONGODB_URI) {
@@ -16,7 +15,7 @@ async function connectDB() {
     serverSelectionTimeoutMS: 10000,
   });
 
-  logger.info("MongoDB connected", { database: mongoose.connection.name });
+  console.log(`MongoDB connected to ${mongoose.connection.name}`);
 }
 
 module.exports = connectDB;

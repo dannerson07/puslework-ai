@@ -3,7 +3,6 @@ const { signAccessToken, verifyAccessToken } = require("../config/jwtConfig");
 const { cookieName, setAuthCookie, clearAuthCookie } = require("../config/authCookie");
 const User = require("../models/User");
 const { disconnectUserSockets } = require("../services/socketService");
-const logger = require("../config/logger");
 
 async function login(req, res, next) {
   const { email, password } = req.body ?? {};
@@ -24,12 +23,10 @@ async function login(req, res, next) {
     }).select("+password");
 
     if (!user || !(await bcrypt.compare(password, user.password))) {
-      logger.warn("Auth login failed", { email: email.trim().toLowerCase(), ip: req.ip });
       return res.status(401).json({ error: "Invalid email or password." });
     }
 
     if (user.isActive === false) {
-      logger.warn("Auth login blocked: deactivated user", { userId: user.id, email: user.email });
       return res.status(403).json({
         error: "Your account is deactivated. Contact an administrator.",
       });
@@ -38,7 +35,6 @@ async function login(req, res, next) {
     const token = signAccessToken(user.id);
 
     setAuthCookie(res, token);
-    logger.info("Auth login succeeded", { userId: user.id, role: user.role });
     return res.status(204).end();
   } catch (error) {
     return next(error);
@@ -57,7 +53,6 @@ async function logout(req, res) {
       const claims = verifyAccessToken(token);
       if (claims?.sub) {
         await disconnectUserSockets(claims.sub);
-        logger.info("Auth logout", { userId: claims.sub });
       }
     } catch {
       // Ignore expired/invalid token on logout

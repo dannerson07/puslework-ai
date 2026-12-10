@@ -3,7 +3,6 @@ const Team = require("../models/Team");
 const User = require("../models/User");
 const { getTeamParticipantIds, recordAndBroadcastActivity } = require("../services/activityService");
 const { getIO, syncUserRooms } = require("../services/socketService");
-const logger = require("../config/logger");
 
 const TEAM_POPULATE = "fullName email role isActive";
 
@@ -301,12 +300,6 @@ async function deleteTeam(req, res, next) {
     if (!deletedTeam) {
       return res.status(404).json({ error: "Team not found." });
     }
-    logger.info("Workspace action", {
-      actionType: "team_deleted",
-      category: "team",
-      performedBy: req.user.id,
-      targetTeam: id,
-    });
     const io = getIO();
     if (io) {
       io.to(["admins", `team:${id}`]).emit("workspace:sync", { category: "team", targetTeamId: id });

@@ -8,7 +8,6 @@ const {
   recordAndBroadcastActivity,
 } = require("../services/activityService");
 const { getIO } = require("../services/socketService");
-const logger = require("../config/logger");
 const {
   isPlainObject,
   escapeRegex,
@@ -402,12 +401,6 @@ async function deleteTask(req, res, next) {
     if (!task) {
       return res.status(404).json({ error: "Task not found." });
     }
-    logger.info("Workspace action", {
-      actionType: "task_deleted",
-      category: "task",
-      performedBy: req.user.id,
-      targetTask: id,
-    });
     const io = getIO();
     if (io) {
       const rooms = ["admins", `user:${task.assignedEmployeeId}`];

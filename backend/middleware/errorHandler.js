@@ -1,5 +1,4 @@
 const multer = require("multer");
-const logger = require("../config/logger");
 
 function errorHandler(error, req, res, next) {
   if (res.headersSent) {
@@ -43,15 +42,6 @@ function errorHandler(error, req, res, next) {
   if (error.code === 11000 && error.keyPattern?.email) {
     return res.status(409).json({ error: "That email is already registered." });
   }
-
-  logger.error("Unhandled server error", {
-    method: req.method,
-    path: req.originalUrl,
-    userId: req.user?.id || null,
-    errorName: error.name,
-    message: error.message,
-    stack: error.stack,
-  });
 
   return res.status(500).json({ error: "An unexpected server error occurred." });
 }

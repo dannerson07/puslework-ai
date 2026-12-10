@@ -3,7 +3,6 @@ const User = require("../models/User");
 const Team = require("../models/Team");
 const Project = require("../models/Project");
 const { getIO } = require("./socketService");
-const logger = require("../config/logger");
 
 function toIdString(value) {
   if (!value) return null;
@@ -105,18 +104,6 @@ async function recordAndBroadcastActivity({
       { path: "targetTask", select: "title" },
     ]);
 
-    logger.info("Workspace action", {
-      actionType: type,
-      category,
-      details: message,
-      performedBy: toIdString(performedBy),
-      targetUser: toIdString(targetUser),
-      targetTeam: toIdString(targetTeam),
-      targetProject: toIdString(targetProject),
-      targetTask: toIdString(targetTask),
-      recipientCount: activeRecipientIds.length,
-    });
-
     const io = getIO();
     if (!io) return activity;
 
@@ -144,7 +131,7 @@ async function recordAndBroadcastActivity({
 
     return activity;
   } catch (error) {
-    logger.error("Failed to record activity", { error: error.message, type, category });
+    console.error("Failed to record activity:", error.message);
     return null;
   }
 }
