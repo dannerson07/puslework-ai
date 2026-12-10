@@ -4,6 +4,7 @@ const Project = require("../models/Project");
 const mongoose = require("mongoose");
 const { getAdminIds, recordAndBroadcastActivity } = require("../services/activityService");
 const { getIO, syncUserRooms, disconnectUserSockets } = require("../services/socketService");
+const logger = require("../config/logger");
 
 async function createUser(req, res, next) {
   const body = req.body;
@@ -215,6 +216,12 @@ async function deleteUser(req, res, next) {
 
     await Team.updateMany({ memberIds: id }, { $pull: { memberIds: id } });
     await disconnectUserSockets(id);
+    logger.info("Workspace action", {
+      actionType: "user_deleted",
+      category: "admin",
+      performedBy: req.user.id,
+      targetUser: id,
+    });
     const io = getIO();
     if (io) {
       io.to("admins").emit("workspace:sync", { category: "admin", targetUserId: id });

@@ -4,6 +4,7 @@ const { verifyAccessToken } = require("../config/jwtConfig");
 const { cookieName } = require("../config/authCookie");
 const User = require("../models/User");
 const Team = require("../models/Team");
+const logger = require("../config/logger");
 
 const frontendOrigin = process.env.FRONTEND_ORIGIN || "http://localhost:5173";
 
@@ -53,6 +54,7 @@ function initSocket(httpServer) {
       const cookies = parseCookies(socket.handshake.headers?.cookie || "");
       const token = cookies[cookieName];
       if (!token) {
+        logger.warn("Socket connection rejected: missing auth cookie", { socketId: socket.id });
         return next(new Error("Sign in to continue."));
       }
 
@@ -60,6 +62,7 @@ function initSocket(httpServer) {
       try {
         claims = verifyAccessToken(token);
       } catch {
+        logger.warn("Socket connection rejected: invalid token", { socketId: socket.id });
         return next(new Error("Invalid or expired token."));
       }
 
@@ -72,6 +75,7 @@ function initSocket(httpServer) {
         return next(new Error("Account no longer exists."));
       }
       if (user.isActive === false) {
+        logger.warn("Socket connection rejected: deactivated user", { userId: String(user._id) });
         return next(new Error("Your account is deactivated."));
       }
 
@@ -85,6 +89,18 @@ function initSocket(httpServer) {
   ioInstance.on("connection", async (socket) => {
     try {
       await joinScopedRooms(socket, socket.user);
+      logger.info("Socket connected", {
+        socketId: socket.id,
+        userId: String(socket.user._id),
+        role: socket.user.role,
+      });
+      socket.on("disconnect", (reason) => {
+        logger.info("Socket disconnected", {
+          socketId: socket.id,
+          userId: String(socket.user._id),
+          reason,
+        });
+      });
     } catch {
       socket.disconnect(true);
     }

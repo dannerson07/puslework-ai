@@ -7,6 +7,7 @@ const {
   recordAndBroadcastActivity,
 } = require("../services/activityService");
 const { getIO } = require("../services/socketService");
+const logger = require("../config/logger");
 const {
   isPlainObject,
   escapeRegex,
@@ -374,6 +375,12 @@ async function deleteProject(req, res, next) {
       return res.status(404).json({ error: "Project not found." });
     }
     await Task.updateMany({ projectId: id }, { $set: { projectId: null } });
+    logger.info("Workspace action", {
+      actionType: "project_deleted",
+      category: "project",
+      performedBy: req.user.id,
+      targetProject: id,
+    });
     const io = getIO();
     if (io) {
       io.to(["admins", `team:${project.teamId}`]).emit("workspace:sync", {
