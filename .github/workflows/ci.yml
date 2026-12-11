@@ -57,8 +57,12 @@ jobs:
           VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
 
   snyk-security:
-    name: Snyk dependency scans
+    name: Snyk scan (${{ matrix.project }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [backend, frontend]
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -71,14 +75,8 @@ jobs:
       - name: Install Snyk CLI
         uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce
 
-      - name: Scan backend dependencies
+      - name: Scan dependencies
         run: snyk test
-        working-directory: backend
-        env:
-          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
-
-      - name: Scan frontend dependencies
-        run: snyk test
-        working-directory: frontend
+        working-directory: ${{ matrix.project }}
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
