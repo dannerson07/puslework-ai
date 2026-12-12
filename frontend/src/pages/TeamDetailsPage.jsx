@@ -16,6 +16,7 @@ import {
   updateTeam,
 } from '@/services/teamService';
 import { listAssignees } from '@/services/userService';
+import TeamDocuments from '@/components/TeamDocumentation';
 
 const editTeamSchema = z.object({
   name: z.string().trim().min(1, 'Enter a team name.'),
@@ -346,6 +347,8 @@ export default function TeamDetailsPage({ role }) {
               </ul>
             )}
           </section>
+
+          <TeamDocuments teamId={team._id} />
 
           {isAdmin && (
             <>

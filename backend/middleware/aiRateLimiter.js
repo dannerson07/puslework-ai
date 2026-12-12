@@ -7,7 +7,7 @@ const aiRateLimiter = rateLimit({
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: {
-    error: "You have reached your summary limit. Try again in a minute.",
+    error: "You have reached your AI request limit. Try again in a minute.",
   },
 });
 

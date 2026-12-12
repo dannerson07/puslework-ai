@@ -6,13 +6,24 @@ function errorHandler(error, req, res, next) {
   }
 
   if (error instanceof multer.MulterError) {
+    const isDocumentUpload = req.path.startsWith("/api/files");
+
     if (error.code === "LIMIT_FILE_SIZE") {
-      return res.status(413).json({ error: "Profile images must be 2 MB or smaller." });
+      return res.status(413).json({
+        error: isDocumentUpload
+          ? "PDF documents must be 10 MB or smaller."
+          : "Profile images must be 2 MB or smaller.",
+      });
     }
-    return res.status(400).json({ error: "Send one file using the profileImage field." });
+
+    return res.status(400).json({
+      error: isDocumentUpload
+        ? "Send one PDF using the document field."
+        : "Send one file using the profileImage field.",
+    });
   }
 
-  if (error.code === "INVALID_IMAGE_TYPE") {
+  if (error.code === "INVALID_PDF_TYPE" || error.code === "INVALID_IMAGE_TYPE") {
     return res.status(415).json({ error: error.message });
   }
 
@@ -36,7 +47,9 @@ function errorHandler(error, req, res, next) {
   }
 
   if (error.name === "VersionError") {
-    return res.status(409).json({ error: "This record was updated elsewhere. Refresh and try again." });
+    return res.status(409).json({
+      error: "This record was updated elsewhere. Refresh and try again.",
+    });
   }
 
   if (error.code === 11000 && error.keyPattern?.email) {

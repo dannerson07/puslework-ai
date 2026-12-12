@@ -13,6 +13,7 @@ const projectRoutes = require("./routes/projectRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
 const activityRoutes = require("./routes/activityRoutes");
 const { apiRateLimiter } = require("./middleware/rateLimiters");
+const fileRoutes = require("./routes/fileRoutes");
 
 const app = express();
 
@@ -44,6 +45,7 @@ app.use("/api/teams", teamRoutes);
 app.use("/api/projects", projectRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api", activityRoutes);
+app.use("/api/files", fileRoutes);
 app.use(errorHandler);
 
 module.exports = app;
